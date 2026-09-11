@@ -126,6 +126,23 @@ SFTP
 .. _#1583: https://github.com/jschneier/django-storages/pull/1583
 
 
+S3
+--
+
+- Add ``open_stream()`` for bounded, forward-only object reads (`#1568`_)
+
+Azure
+-----
+
+- Add ``open_stream()`` for bounded, forward-only blob reads (`#1568`_)
+
+Google Cloud
+------------
+
+- Add ``open_stream()`` for bounded, forward-only blob reads (`#1568`_)
+
+.. _#1568: https://github.com/jschneier/django-storages/issues/1568
+
 1.14.6 (2025-04-01)
 *******************
 
