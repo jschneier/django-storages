@@ -3,6 +3,7 @@ import os
 import socket
 import stat
 from unittest.mock import MagicMock
+from unittest.mock import call
 from unittest.mock import patch
 
 import paramiko
@@ -78,6 +79,33 @@ class SFTPStorageTest(TestCase):
         self.storage._mkdir("bar/foo")
         self.assertEqual(mock_sftp.mkdir.call_args_list[0][0], ("bar",))
         self.assertEqual(mock_sftp.mkdir.call_args_list[1][0], ("bar/foo",))
+
+    @patch(
+        "storages.backends.sftpstorage.SFTPStorage.sftp",
+        **{"stat.side_effect": FileNotFoundError()},
+    )
+    def test_mkdir_break_recursion_on_relative_path(self, mock_sftp):
+        """
+        Checks that _mkdir() will correctly recurse up a relative path, stopping
+        at the empty path. The server has no directories (see test decorator),
+        so every stat() will fail.
+        """
+        cases = [
+            # (path, checked parents, created directories)
+            ("", [], []),
+            ("foo", [""], ["foo"]),
+            ("bar/foo", ["bar", ""], ["bar", "bar/foo"]),
+        ]
+        for path, checked, created in cases:
+            with self.subTest(path=path):
+                mock_sftp.reset_mock()
+                self.storage._mkdir(path)
+                self.assertEqual(
+                    mock_sftp.stat.call_args_list, [call(p) for p in checked]
+                )
+                self.assertEqual(
+                    mock_sftp.mkdir.call_args_list, [call(p) for p in created]
+                )
 
     @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
     def test_save(self, mock_sftp):
