@@ -46,10 +46,12 @@ class GoogleCloudFile(CompressedFileMixin, File):
         self._mode = mode
         self._storage = storage
         self.blob = storage.bucket.get_blob(name, chunk_size=storage.blob_chunk_size)
-        if not self.blob and "w" in mode:
+        self._is_new = False
+        if not self.blob and ("w" in mode or "a" in mode):
             self.blob = Blob(
                 self.name, storage.bucket, chunk_size=storage.blob_chunk_size
             )
+            self._is_new = True
         self._file = None
         self._is_dirty = False
 
@@ -64,11 +66,11 @@ class GoogleCloudFile(CompressedFileMixin, File):
                 suffix=".GSStorageFile",
                 dir=setting("FILE_UPLOAD_TEMP_DIR"),
             )
-            if "r" in self._mode:
-                self._is_dirty = False
+            if not self._is_new and ("r" in self._mode or "a" in self._mode):
                 # This automatically decompresses the file
                 self.blob.download_to_file(self._file, checksum="crc32c")
-                self._file.seek(0)
+                if "r" in self._mode:
+                    self._file.seek(0)
         return self._file
 
     def _set_file(self, value):
@@ -77,7 +79,7 @@ class GoogleCloudFile(CompressedFileMixin, File):
     file = property(_get_file, _set_file)
 
     def read(self, num_bytes=None):
-        if "r" not in self._mode:
+        if "r" not in self._mode and "+" not in self._mode:
             raise AttributeError("File was not opened in read mode.")
 
         if num_bytes is None:
@@ -86,9 +88,11 @@ class GoogleCloudFile(CompressedFileMixin, File):
         return super().read(num_bytes)
 
     def write(self, content):
-        if "w" not in self._mode:
+        if "w" not in self._mode and "+" not in self._mode and "a" not in self._mode:
             raise AttributeError("File was not opened in write mode.")
         self._is_dirty = True
+        if "a" in self._mode:
+            self.file.seek(0, io.SEEK_END)
         return super().write(to_bytes(content))
 
     def close(self):
@@ -102,6 +106,8 @@ class GoogleCloudFile(CompressedFileMixin, File):
                     retry=DEFAULT_RETRY,
                     predefined_acl=blob_params.get("acl", self._storage.default_acl),
                 )
+                self._is_dirty = False
+                self._is_new = False
             self._file.close()
             self._file = None
 
