@@ -104,6 +104,86 @@ class GCloudStorageTests(GCloudTestCase):
             predefined_acl="projectPrivate",
         )
 
+    def test_open_append_existing(self):
+        existing_blob = mock.MagicMock()
+        existing_blob.download_to_file = lambda tmpfile, **kwargs: tmpfile.write(
+            b"existing "
+        )
+        uploaded = []
+
+        def upload(tmpfile, **kwargs):
+            pos = tmpfile.tell()
+            tmpfile.seek(0)
+            uploaded.append((pos, tmpfile.read()))
+
+        existing_blob.upload_from_file.side_effect = upload
+        self.storage._bucket = mock.MagicMock()
+        self.storage._bucket.get_blob.return_value = existing_blob
+
+        f = self.storage.open(self.filename, "ab")
+        with self.assertRaises(AttributeError):
+            f.read()
+        f.write(b"appended")
+        f.close()
+
+        self.assertEqual(uploaded, [(len(b"existing appended"), b"existing appended")])
+        existing_blob.upload_from_file.assert_called_once_with(
+            mock.ANY,
+            rewind=True,
+            content_type=mimetypes.guess_type(self.filename)[0],
+            retry=DEFAULT_RETRY,
+            predefined_acl=None,
+        )
+
+    @mock.patch("storages.backends.gcloud.Blob")
+    def test_open_append_nonexistent(self, MockBlob):
+        self.storage._bucket = mock.MagicMock()
+        self.storage._bucket.get_blob.return_value = None
+        uploaded = []
+
+        def upload(tmpfile, **kwargs):
+            pos = tmpfile.tell()
+            tmpfile.seek(0)
+            uploaded.append((pos, tmpfile.read()))
+
+        MockBlob().upload_from_file.side_effect = upload
+
+        f = self.storage.open(self.filename, "ab")
+        MockBlob.assert_called_with(
+            self.filename, self.storage._bucket, chunk_size=None
+        )
+        f.write(b"new content")
+        f.close()
+
+        MockBlob().download_to_file.assert_not_called()
+        self.assertEqual(uploaded, [(len(b"new content"), b"new content")])
+
+    def test_open_append_read_plus(self):
+        existing_blob = mock.MagicMock()
+        existing_blob.download_to_file = lambda tmpfile, **kwargs: tmpfile.write(
+            b"hello "
+        )
+        uploaded = []
+
+        def upload(tmpfile, **kwargs):
+            pos = tmpfile.tell()
+            tmpfile.seek(0)
+            uploaded.append((pos, tmpfile.read()))
+
+        existing_blob.upload_from_file.side_effect = upload
+        self.storage._bucket = mock.MagicMock()
+        self.storage._bucket.get_blob.return_value = existing_blob
+
+        f = self.storage.open(self.filename, "a+b")
+        f.seek(0)
+        self.assertEqual(f.read(3), b"hel")
+        f.write(b"world")
+        f.seek(0)
+        self.assertEqual(f.read(), b"hello world")
+        f.close()
+
+        self.assertEqual(uploaded, [(len(b"hello world"), b"hello world")])
+
     def test_save(self):
         data = "This is some test content."
         content = ContentFile(data)
