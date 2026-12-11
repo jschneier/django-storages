@@ -52,7 +52,8 @@ class AzureStorageTest(TestCase):
         self.assertRaises(ValueError, self.storage._get_valid_path, "")
         self.assertRaises(ValueError, self.storage._get_valid_path, "/")
         self.assertRaises(ValueError, self.storage._get_valid_path, "/../")
-        self.assertRaises(ValueError, self.storage._get_valid_path, "..")
+        # ".." climbs above the (empty) location, so safe_join() rejects it.
+        self.assertRaises(SuspiciousOperation, self.storage._get_valid_path, "..")
         self.assertRaises(ValueError, self.storage._get_valid_path, "///")
         self.assertRaises(ValueError, self.storage._get_valid_path, "a" * 1025)
         self.assertRaises(ValueError, self.storage._get_valid_path, "a/a" * 257)
