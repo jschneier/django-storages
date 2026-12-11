@@ -78,6 +78,19 @@ class SafeJoinTest(TestCase):
         with self.assertRaises(ValueError):
             utils.safe_join("base", "/etc/passwd")
 
+    def test_empty_base_rejects_parent_escape(self):
+        for path in ("..", "../secret.txt", "a/../../secret.txt", "/../secret.txt"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                utils.safe_join("", path)
+        with self.assertRaises(ValueError):
+            utils.safe_join("", "a", "../../secret.txt")
+
+    def test_empty_base_keeps_absolute_and_inner_dotdot(self):
+        self.assertEqual(utils.safe_join("", "/path/to/file.txt"), "path/to/file.txt")
+        self.assertEqual(utils.safe_join("", "a/../b.txt"), "b.txt")
+        self.assertEqual(utils.safe_join("", "/"), "")
+        self.assertEqual(utils.safe_join("", "dir/"), "dir/")
+
     def test_trailing_slash(self):
         """
         Test safe_join with paths that end with a trailing slash.

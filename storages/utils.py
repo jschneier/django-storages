@@ -70,9 +70,17 @@ def safe_join(base, *paths):
     Paths outside the base path indicate a possible security
     sensitive operation.
     """
-    base_path = base
-    base_path = base_path.rstrip("/")
+    base_path = base.rstrip("/")
     paths = list(paths)
+
+    # With an empty base the bucket root is the base. normpath() silently drops
+    # ".." at "/", so join under a placeholder directory instead; otherwise
+    # "../x" would escape the check and resolve to "x". Absolute paths keep
+    # resolving to the bucket root, as before.
+    anchor = "" if base_path else "/.safe_join_root"
+    if anchor:
+        base_path = anchor
+        paths = [anchor + p if p.startswith("/") else p for p in paths]
 
     final_path = base_path + "/"
     for path in paths:
@@ -92,7 +100,7 @@ def safe_join(base, *paths):
             "the joined path is located outside of the base path component"
         )
 
-    return final_path.lstrip("/")
+    return final_path[len(anchor) :].lstrip("/")
 
 
 def check_location(storage):
