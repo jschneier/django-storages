@@ -50,7 +50,9 @@ Streaming reads
         while chunk := stream.read(256 * 1024):
             send(chunk)
 
-``name`` is the logical storage name. ``start`` is a zero-based offset and ``length`` is a positive number of bytes; omitting ``length`` reads through the end of the object. The method issues an S3 ranged request and does not spool the object. Read with a bounded size and always use the context manager so its HTTP response body is closed. It intentionally does not provide seeking, text-mode handling, or ``S3File``'s transparent gzip decompression.
+``name`` is the logical storage name. ``start`` is a zero-based offset and ``length`` is a positive number of bytes; omitting ``length`` reads through the end of the object. The method does not spool the object. Read with a bounded size and always use the context manager so its HTTP response body is closed. It does not provide seeking or text-mode handling.
+
+When ``gzip`` is enabled, the method makes an additional request to check the object's encoding. If the object has ``Content-Encoding: gzip``, the stream decompresses it before applying the range, like ``S3File``. Reading from a nonzero offset requires downloading and decompressing the data up to that offset. Other objects use an S3 range request when a range is specified.
 
 Authentication Settings
 ~~~~~~~~~~~~~~~~~~~~~~~
