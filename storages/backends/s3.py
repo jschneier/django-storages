@@ -18,6 +18,7 @@ from django.core.files.base import File
 from django.utils.deconstruct import deconstructible
 from django.utils.timezone import make_naive
 
+from storages.backends._stream import LimitedStream
 from storages.backends._stream import validate_byte_range
 from storages.base import BaseStorage
 from storages.compress import CompressedFileMixin
@@ -559,8 +560,8 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         interval. Read in bounded sizes and use the context manager so its HTTP
         response body is released when reading ends early.
 
-        This deliberately does not apply :class:`S3File` compatibility
-        transformations, including transparent gzip decompression.
+        Gzip-encoded objects are decompressed before applying the range, matching
+        :class:`S3File`. Seeking into gzip data requires reading from the start.
         """
 
         validate_byte_range(start, length)
@@ -568,11 +569,22 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         key = self._normalize_name(logical_name)
         params = _filter_download_params(self.get_object_parameters(logical_name))
         params.update(Bucket=self.bucket_name, Key=key)
+        client = self.connection.meta.client
+        if self.gzip and client.head_object(**params).get("ContentEncoding") == "gzip":
+            body = client.get_object(**params)["Body"]
+            try:
+                with GzipFile(fileobj=body, mode="rb") as file:
+                    file.seek(start)
+                    yield LimitedStream(file, length)
+            finally:
+                body.close()
+            return
+
         if start or length is not None:
             end = "" if length is None else start + length - 1
             params["Range"] = f"bytes={start}-{end}"
 
-        response = self.connection.meta.client.get_object(**params)
+        response = client.get_object(**params)
         body = response["Body"]
         try:
             yield body
