@@ -45,6 +45,154 @@ class S3StorageTests(TestCase):
             _ = storage.connection
             session.assert_called_once_with(profile_name="test_profile")
 
+    def test_open_stream(self):
+        """Normalize names and forward only supported S3 read options."""
+
+        body = mock.MagicMock()
+        self.storage.location = "media"
+        self.storage.bucket_name = "test-bucket"
+        self.storage.get_object_parameters = mock.MagicMock(
+            return_value={
+                "ChecksumMode": "ENABLED",
+                "RequestPayer": "requester",
+                "SSECustomerAlgorithm": "AES256",
+                "SSECustomerKey": "secret",
+                "SSECustomerKeyMD5": "digest",
+                "VersionId": "version",
+                "ExpectedBucketOwner": "123456789012",
+                "ContentType": "application/octet-stream",
+            }
+        )
+        self.storage.connection.meta.client.get_object.return_value = {"Body": body}
+
+        with self.storage.open_stream(
+            "folder/../artifact", start=4, length=3
+        ) as stream:
+            self.assertIs(stream, body)
+
+        self.storage.get_object_parameters.assert_called_once_with("artifact")
+        self.storage.connection.meta.client.get_object.assert_called_once_with(
+            Bucket="test-bucket",
+            Key="media/artifact",
+            Range="bytes=4-6",
+            ChecksumMode="ENABLED",
+            RequestPayer="requester",
+            SSECustomerAlgorithm="AES256",
+            SSECustomerKey="secret",
+            SSECustomerKeyMD5="digest",
+            VersionId="version",
+            ExpectedBucketOwner="123456789012",
+        )
+        body.close.assert_called_once()
+
+    def test_open_stream_to_end(self):
+        """Request from an offset through EOF when no byte count is supplied."""
+
+        data = b"01234567"
+        body = mock.MagicMock()
+        body.read.side_effect = (data[4:6], data[6:], b"")
+        self.storage.bucket_name = "test-bucket"
+        self.storage.connection.meta.client.get_object.return_value = {"Body": body}
+
+        with self.storage.open_stream("artifact", start=4) as stream:
+            self.assertEqual(stream.read(2), b"45")
+            self.assertEqual(stream.read(2), b"67")
+            self.assertEqual(stream.read(2), b"")
+
+        self.storage.connection.meta.client.get_object.assert_called_once_with(
+            Bucket="test-bucket", Key="artifact", Range="bytes=4-"
+        )
+
+    def test_open_stream_reads_entire_object_by_default(self):
+        """Avoid a Range header for the ordinary full-object read case."""
+
+        body = mock.MagicMock()
+        body.read.side_effect = (b"abc", b"def", b"")
+        self.storage.bucket_name = "test-bucket"
+        self.storage.connection.meta.client.get_object.return_value = {"Body": body}
+
+        with self.storage.open_stream("artifact") as stream:
+            self.assertEqual(stream.read(3), b"abc")
+            self.assertEqual(stream.read(3), b"def")
+            self.assertEqual(stream.read(3), b"")
+
+        self.storage.connection.meta.client.get_object.assert_called_once_with(
+            Bucket="test-bucket", Key="artifact"
+        )
+
+    def test_open_stream_closes_body_after_error(self):
+        """Release the S3 HTTP body when a consumer stops with an error."""
+
+        body = mock.MagicMock()
+        self.storage.connection.meta.client.get_object.return_value = {"Body": body}
+
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            with self.storage.open_stream("artifact"):
+                raise RuntimeError("interrupted")
+
+        body.close.assert_called_once()
+
+    def test_open_stream_rejects_invalid_range(self):
+        """Reject ranges that cannot be represented by an S3 Range header."""
+
+        with self.assertRaisesRegex(ValueError, "start"):
+            with self.storage.open_stream("artifact", start=-1):
+                pass
+        with self.assertRaisesRegex(ValueError, "length"):
+            with self.storage.open_stream("artifact", length=0):
+                pass
+
+    def test_open_stream_gzip_closes_body_if_seek_fails(self):
+        self.storage.gzip = True
+        client = self.storage.connection.meta.client
+        client.head_object.return_value = {"ContentEncoding": "gzip"}
+        body = io.BytesIO(b"not gzip")
+        client.get_object.return_value = {"Body": body}
+
+        with self.assertRaises(gzip.BadGzipFile):
+            with self.storage.open_stream("artifact", start=1):
+                pass
+        self.assertTrue(body.closed)
+
+    def test_open_stream_gzip_forwards_read_options_and_closes_body(self):
+        self.storage.gzip = True
+        self.storage.bucket_name = "test-bucket"
+        self.storage.location = "media"
+        self.storage.get_object_parameters = mock.MagicMock(
+            return_value={"RequestPayer": "requester", "ContentType": "text/css"}
+        )
+        client = self.storage.connection.meta.client
+        client.head_object.return_value = {"ContentEncoding": "gzip"}
+        body = io.BytesIO(gzip.compress(b"abcdefgh"))
+        client.get_object.return_value = {"Body": body}
+
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            with self.storage.open_stream("artifact", start=3, length=2) as stream:
+                self.assertEqual(stream.read(), b"de")
+                raise RuntimeError("interrupted")
+        self.assertTrue(body.closed)
+        params = {
+            "Bucket": "test-bucket",
+            "Key": "media/artifact",
+            "RequestPayer": "requester",
+        }
+        client.head_object.assert_called_once_with(**params)
+        client.get_object.assert_called_once_with(**params)
+
+    def test_open_stream_gzip_enabled_for_uncompressed_object(self):
+        self.storage.gzip = True
+        client = self.storage.connection.meta.client
+        client.head_object.return_value = {}
+        body = io.BytesIO(b"abc")
+        client.get_object.return_value = {"Body": body}
+
+        with self.storage.open_stream("artifact", start=3, length=3) as stream:
+            self.assertEqual(stream.read(), b"abc")
+        self.assertTrue(body.closed)
+        client.get_object.assert_called_once_with(
+            Bucket=self.storage.bucket_name, Key="artifact", Range="bytes=3-5"
+        )
+
     @mock.patch("boto3.Session.resource")
     def test_client_config(self, resource):
         with override_settings(
@@ -1099,6 +1247,43 @@ class S3StorageTestsWithMoto(TestCase):
             b"foo1",
             self.bucket.Object("bytes_file.txt").get()["Body"].read(),
         )
+
+    def test_open_stream_reads_requested_range(self):
+        """Use S3's range semantics rather than the temporary-file ``open()`` path."""
+
+        self.bucket.Object("range_file.txt").put(Body=b"0123456789")
+
+        with self.storage.open_stream("range_file.txt", start=3, length=4) as stream:
+            self.assertEqual(stream.read(2), b"34")
+            self.assertEqual(stream.read(2), b"56")
+            self.assertEqual(stream.read(2), b"")
+
+    def test_open_stream_decompresses_gzip_content(self):
+        content = b"0123456789" * 100
+        self.storage.gzip = True
+        self.storage.save("compressed.css", ContentFile(content))
+        obj = self.bucket.Object("compressed.css")
+        self.assertEqual(obj.content_encoding, "gzip")
+        self.assertLess(obj.content_length, len(content))
+
+        with self.storage.open("compressed.css", "rb") as file:
+            self.assertEqual(file.read(), content)
+
+        for start, length in ((0, None), (0, 5), (500, 7), (995, 50), (1001, 3)):
+            with self.subTest(start=start, length=length):
+                with self.storage.open_stream(
+                    "compressed.css", start=start, length=length
+                ) as stream:
+                    end = start + length if length is not None else None
+                    self.assertEqual(stream.read(), content[start:end])
+                    self.assertEqual(stream.read(), b"")
+
+    def test_open_stream_keeps_gzip_bytes_when_gzip_disabled(self):
+        content = gzip.compress(b"compressed content")
+        self.bucket.Object("compressed.txt").put(Body=content, ContentEncoding="gzip")
+
+        with self.storage.open_stream("compressed.txt", start=2, length=5) as stream:
+            self.assertEqual(stream.read(), content[2:7])
 
     def test_save_string_file(self):
         self.storage.save("string_file.txt", File(io.StringIO("foo2")))

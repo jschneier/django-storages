@@ -41,6 +41,19 @@ To put static files on S3 via ``collectstatic`` on Django >= 4.2 you'd include t
 The settings documented in the following sections include both the key for ``OPTIONS`` (and subclassing) as
 well as the global value. Given the significant improvements provided by the new API, migration is strongly encouraged.
 
+Streaming reads
+~~~~~~~~~~~~~~~
+
+``S3Storage.open()`` returns a seekable Django file object and downloads the complete object to a temporary file before it can be read. If buffering / seeking is not needed, use ``open_stream()`` instead, which avoids the overhead::
+
+    with storage.open_stream("reports/latest.csv", start=1024, length=4096) as stream:
+        while chunk := stream.read(256 * 1024):
+            send(chunk)
+
+``name`` is the logical storage name. ``start`` is a zero-based offset and ``length`` is a positive number of bytes; omitting ``length`` reads through the end of the object. The method does not spool the object. Read with a bounded size and always use the context manager so its HTTP response body is closed. It does not provide seeking or text-mode handling.
+
+When ``gzip`` is enabled, the method makes an additional request to check the object's encoding. If the object has ``Content-Encoding: gzip``, the stream decompresses it before applying the range, like ``S3File``. Reading from a nonzero offset requires downloading and decompressing the data up to that offset. Other objects use an S3 range request when a range is specified.
+
 Authentication Settings
 ~~~~~~~~~~~~~~~~~~~~~~~
 
