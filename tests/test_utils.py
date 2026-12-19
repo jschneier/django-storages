@@ -79,7 +79,14 @@ class SafeJoinTest(TestCase):
             utils.safe_join("base", "/etc/passwd")
 
     def test_empty_base_rejects_parent_escape(self):
-        for path in ("..", "../secret.txt", "a/../../secret.txt", "/../secret.txt"):
+        for path in (
+            "..",
+            "../secret.txt",
+            "a/../../secret.txt",
+            "/../secret.txt",
+            "../.safe_join_root/secret.txt",
+            "a/../../.safe_join_root/x",
+        ):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 utils.safe_join("", path)
         with self.assertRaises(ValueError):
