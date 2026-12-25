@@ -585,12 +585,39 @@ class S3StorageTests(TestCase):
         )
 
         dirs, files = self.storage.listdir("")
+        self.storage._connections.connection.meta.client.get_paginator.assert_called_with(
+            "list_objects"
+        )
         paginator.paginate.assert_called_with(
             Bucket=settings.AWS_STORAGE_BUCKET_NAME, Delimiter="/", Prefix=""
         )
 
         self.assertEqual(dirs, ["some", "other"])
         self.assertEqual(files, ["2.txt", "4.txt"])
+
+    def test_storage_listdir_list_objects_v2(self):
+        pages = [
+            {
+                "CommonPrefixes": [{"Prefix": "some"}],
+                "Contents": [{"Key": "2.txt"}],
+            },
+        ]
+
+        storage = s3.S3Storage(list_objects_v2=True)
+        storage._connections.connection = mock.MagicMock()
+        paginator = mock.MagicMock()
+        paginator.paginate.return_value = pages
+        storage._connections.connection.meta.client.get_paginator.return_value = (
+            paginator
+        )
+
+        dirs, files = storage.listdir("")
+        storage._connections.connection.meta.client.get_paginator.assert_called_with(
+            "list_objects_v2"
+        )
+
+        self.assertEqual(dirs, ["some"])
+        self.assertEqual(files, ["2.txt"])
 
     def test_storage_listdir_subdir(self):
         # Files:

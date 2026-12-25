@@ -441,6 +441,7 @@ class S3Storage(CompressStorageMixin, BaseStorage):
             "use_threads": setting("AWS_S3_USE_THREADS", True),
             "transfer_config": setting("AWS_S3_TRANSFER_CONFIG", None),
             "client_config": setting("AWS_S3_CLIENT_CONFIG", None),
+            "list_objects_v2": setting("AWS_S3_LIST_OBJECTS_V2", False),
         }
 
     def __getstate__(self):
@@ -602,7 +603,8 @@ class S3Storage(CompressStorageMixin, BaseStorage):
 
         directories = []
         files = []
-        paginator = self.connection.meta.client.get_paginator("list_objects")
+        list_op = "list_objects_v2" if self.list_objects_v2 else "list_objects"
+        paginator = self.connection.meta.client.get_paginator(list_op)
         pages = paginator.paginate(Bucket=self.bucket_name, Delimiter="/", Prefix=path)
         for page in pages:
             directories += [
