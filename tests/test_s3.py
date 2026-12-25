@@ -1,9 +1,11 @@
 import datetime as dt
+import gc
 import gzip
 import io
 import os
 import pickle
 import threading
+import weakref
 from textwrap import dedent
 from unittest import mock
 from unittest import skipIf
@@ -148,6 +150,37 @@ class S3StorageTests(TestCase):
             },
             Config=self.storage.transfer_config,
         )
+
+    def test_storage_save_does_not_retain_content(self):
+        """
+        Test that the uploaded file is freed without waiting for the garbage collector
+        """
+        if gc.isenabled():
+            self.addCleanup(gc.enable)
+        gc.disable()
+        self.addCleanup(gc.collect)
+
+        for gzip_enabled, name in ((False, "test.txt"), (True, "test.css")):
+            with self.subTest(gzip=gzip_enabled):
+                storage = s3.S3Storage(gzip=gzip_enabled)
+                storage._connections.connection = mock.MagicMock()
+                storage._unsigned_connections.connection = mock.MagicMock()
+
+                wrapper = None
+
+                def upload_fileobj(fileobj, **kwargs):
+                    nonlocal wrapper
+                    wrapper = weakref.ref(fileobj)
+                    fileobj.read()
+
+                # A plain function rather than a mock: a mock would keep the
+                # wrapper alive through call_args.
+                storage.bucket.Object.return_value.upload_fileobj = upload_fileobj
+
+                storage.save(name, ContentFile("new content"))
+
+                self.assertIsNotNone(wrapper)
+                self.assertIsNone(wrapper(), "the upload wrapper was retained")
 
     def test_storage_save_with_default_acl(self):
         """

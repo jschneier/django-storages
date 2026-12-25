@@ -559,12 +559,13 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         obj = self.bucket.Object(name)
 
         # Workaround file being closed errantly see: https://github.com/boto/s3transfer/issues/80
-        original_close = content.close
+        # Restore close() with `del`: assigning the original back would make `content`
+        # reference itself, which keeps the whole file in memory after the upload.
         content.close = lambda: None
         try:
             obj.upload_fileobj(content, ExtraArgs=params, Config=self.transfer_config)
         finally:
-            content.close = original_close
+            del content.close
         return cleaned_name
 
     def delete(self, name):
