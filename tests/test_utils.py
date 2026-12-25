@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import io
 import os.path
 import pathlib
@@ -93,8 +93,8 @@ class SafeJoinTest(TestCase):
         self.assertEqual(path, "base_url/path/to/somewhere/")
 
     def test_datetime_isoformat(self):
-        dt = datetime.datetime(2017, 5, 19, 14, 45, 37, 123456)
-        path = utils.safe_join("base_url", dt.isoformat())
+        value = dt.datetime(2017, 5, 19, 14, 45, 37, 123456)
+        path = utils.safe_join("base_url", value.isoformat())
         self.assertEqual(path, "base_url/2017-05-19T14:45:37.123456")
 
     def test_join_empty_string(self):
