@@ -310,6 +310,20 @@ The files must be readable without a signed URL, for example from a public bucke
    ``S3Storage`` signs the URLs of static files, but it can't sign links inside the files, such as a font or an
    ``@import`` in a CSS file. If the bucket is private those links will fail.
 
+Transfer Acceleration
+---------------------
+
+To use `S3 Transfer Acceleration`_, enable it on the bucket and then:
+
+- Set ``endpoint_url`` to ``https://s3-accelerate.amazonaws.com``
+- Set ``addressing_style`` to ``virtual``
+- Set ``signature_version`` to ``s3v4``
+- Set ``region_name`` to the region of the bucket
+
+It does not work for buckets with a period in their name.
+
+.. _S3 Transfer Acceleration: https://docs.aws.amazon.com/AmazonS3/latest/userguide/transfer-acceleration.html
+
 URL Parameters
 --------------
 
