@@ -209,12 +209,11 @@ class S3File(CompressedFileMixin, File):
 
     @property
     def fileno(self):
-        file = self.file
-        if isinstance(file, GzipFile):
-            # The descriptor contains compressed bytes, while read() returns
-            # decompressed bytes. WSGI servers must use the read() fallback.
-            raise AttributeError("Decompressed files do not expose a file descriptor.")
-        return file.fileno
+        if isinstance(self.file, GzipFile):
+            # Web servers send a fileno's data directly, expecting it to match read().
+            # A compressed file does not, so hide its fileno to force read() instead.
+            raise AttributeError("fileno is not available for gzipped files.")
+        return self.file.fileno
 
     def read(self, *args, **kwargs):
         if "r" not in self._mode:
