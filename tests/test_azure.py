@@ -231,6 +231,22 @@ class AzureStorageTest(TestCase):
                 expiry=fixed_time + timedelta(seconds=100),
             )
 
+    def test_user_delegation_key_allows_for_clock_differences(self):
+        # Azure rejects keys that last over 7 days, going by its own clock.
+        self.storage._service_client = mock.MagicMock()
+        self.storage.token_credential = "token_credential"
+        now = dt.datetime(2016, 11, 6, 4)
+
+        with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
+            d_mocked.utcnow.return_value = now
+            self.storage.get_user_delegation_key(now + timedelta(seconds=100))
+
+        get_key = self.storage._service_client.get_user_delegation_key
+        self.assertLess(
+            get_key.call_args.kwargs["key_expiry_time"], now + timedelta(days=7)
+        )
+        self.assertLess(get_key.call_args.kwargs["key_start_time"], now)
+
     def test_container_client_default_params(self):
         storage = azure_storage.AzureStorage()
         storage.account_name = self.account_name
