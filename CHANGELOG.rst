@@ -14,6 +14,11 @@ General
 .. _#1545: https://github.com/jschneier/django-storages/pull/1545
 .. _#1572: https://github.com/jschneier/django-storages/pull/1572
 
+Azure
+-----
+
+- Add ``download_max_conn`` / ``AZURE_DOWNLOAD_MAX_CONN`` setting to configure max concurrency for blob downloads
+
 1.14.6 (2025-04-01)
 *******************
 
