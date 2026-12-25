@@ -17,6 +17,7 @@ These providers have their own documentation for connecting to their storage:
 - `Linode Object Storage <https://techdocs.akamai.com/cloud-computing/docs/using-the-aws-sdk-for-python-boto3-with-object-storage>`_
 - `Neon Object Storage <https://neon.com/docs/storage/s3-compatibility>`_
 - `Oracle Cloud <https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/s3compatibleapi_topic-Amazon_S3_Compatibility_API_Support.htm>`_
+- `QingStor <https://docsv4.qingcloud.com/user_guide/storage/object_storage/s3/intro/>`_ (in Chinese)
 - `Scaleway Object Storage <https://www.scaleway.com/en/docs/tutorials/deploy-saas-application/>`_
 
 To add a provider, open a pull request with a link to its documentation.
