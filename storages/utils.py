@@ -169,13 +169,8 @@ class ReadBytesWrapper(FileProxyMixin):
         self._source = file
         self._encoding = encoding or getattr(file, "encoding", None) or "utf-8"
 
-        # A zero-length read never consumes anything, so this is a safe way to
-        # tell whether `file` already produces bytes. If it does, delegate
-        # straight to it to keep the original object's streaming behavior
-        # (important for large uploads). Otherwise it produces str, so seek()
-        # and tell() on `file` would report character offsets rather than
-        # byte offsets once encoded: read it fully up front and encode it, so
-        # read()/seek()/tell() all agree on the same byte positions.
+        # seek() and tell() count characters in a text file, but uploads need bytes, so
+        # encode text up front. read(0) shows which it is without consuming anything.
         if isinstance(file.read(0), bytes):
             self.file = file
         else:
