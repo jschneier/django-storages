@@ -3,6 +3,7 @@ from datetime import timedelta
 from unittest import mock
 
 import django
+from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import BlobProperties
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.base import ContentFile
@@ -351,6 +352,18 @@ class AzureStorageTest(TestCase):
             timeout=20,
             overwrite=True,
         )
+
+    def test_storage_open_missing_blob_raises_file_not_found(self):
+        # Regression test for https://github.com/jschneier/django-storages/issues/630
+        # Django's ManifestFilesMixin.read_manifest() only knows to treat a
+        # missing file as "no manifest yet" when the storage raises
+        # FileNotFoundError, not the Azure-specific ResourceNotFoundError.
+        self.storage._client.download_blob.side_effect = ResourceNotFoundError(
+            mock.MagicMock()
+        )
+        file_ = self.storage.open("does-not-exist.txt", "r")
+        with self.assertRaises(FileNotFoundError):
+            _ = file_.file
 
     def test_storage_exists(self):
         blob_name = "blob"
