@@ -172,6 +172,7 @@ class AzureStorageTest(TestCase):
                 user_delegation_key=None,
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
+                start=fixed_time - timedelta(minutes=1),
             )
             _called_args, called_kwargs = generate_blob_sas_mocked.call_args
             self.assertEqual(str(called_kwargs["permission"]), "r")
@@ -190,6 +191,7 @@ class AzureStorageTest(TestCase):
                 user_delegation_key=None,
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
+                start=fixed_time - timedelta(minutes=1),
             )
             _called_args, called_kwargs = generate_blob_sas_mocked.call_args
             self.assertEqual(str(called_kwargs["permission"]), "w")
@@ -229,6 +231,7 @@ class AzureStorageTest(TestCase):
                 user_delegation_key="user delegation key",
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
+                start=fixed_time - timedelta(minutes=1),
             )
 
     def test_container_client_default_params(self):
