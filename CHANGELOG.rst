@@ -14,6 +14,13 @@ General
 .. _#1545: https://github.com/jschneier/django-storages/pull/1545
 .. _#1572: https://github.com/jschneier/django-storages/pull/1572
 
+S3
+--
+
+- Fix text mode files with non-ASCII characters being cut short or rejected on upload (`#1598`_)
+
+.. _#1598: https://github.com/jschneier/django-storages/pull/1598
+
 1.14.6 (2025-04-01)
 *******************
 
