@@ -39,6 +39,9 @@ To put static files on GCS via ``collectstatic`` on Django >= 4.2 you'd include 
 
     STATICFILES_STORAGE = "storages.backends.gcloud.GoogleCloudStorage"
 
+If your static files storage adds a hash to the file names, for example with Django's ``ManifestFilesMixin``, set
+``querystring_auth`` to ``False``. With signed URLs, ``collectstatic`` writes broken links into the CSS files.
+
 The settings documented in the following sections include both the key for ``OPTIONS`` (and subclassing) as
 well as the global value. Given the significant improvements provided by the new API, migration is strongly encouraged.
 
