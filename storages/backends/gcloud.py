@@ -103,6 +103,7 @@ class GoogleCloudFile(CompressedFileMixin, File):
                     retry=DEFAULT_RETRY,
                     predefined_acl=blob_params.get("acl", self._storage.default_acl),
                 )
+                self._is_dirty = False
             self._file.close()
             self._file = None
 
