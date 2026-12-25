@@ -7,6 +7,7 @@ import threading
 import warnings
 from datetime import datetime
 from datetime import timedelta
+from gzip import GzipFile
 from urllib.parse import urlencode
 
 from django.contrib.staticfiles.storage import ManifestFilesMixin
@@ -205,6 +206,14 @@ class S3File(CompressedFileMixin, File):
         self._file = value
 
     file = property(_get_file, _set_file)
+
+    @property
+    def fileno(self):
+        if isinstance(self.file, GzipFile):
+            # Web servers send a fileno's data directly, expecting it to match read().
+            # A compressed file does not, so hide its fileno to force read() instead.
+            raise AttributeError("fileno is not available for gzipped files.")
+        return self.file.fileno
 
     def read(self, *args, **kwargs):
         if "r" not in self._mode:

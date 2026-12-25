@@ -1060,6 +1060,12 @@ class S3FileTests(TestCase):
         self.storage = s3.S3Storage()
         self.storage._connections.connection = mock.MagicMock()
 
+    def test_gzipped_file_has_no_fileno(self):
+        self.storage.gzip = True
+        f = s3.S3File("test", "rb", self.storage)
+        f.obj.content_encoding = "gzip"
+        self.assertFalse(hasattr(f, "fileno"))
+
     def test_loading_ssec(self):
         params = {"SSECustomerKey": "xyz", "CacheControl": "never"}
         self.storage.get_object_parameters = lambda name: params
