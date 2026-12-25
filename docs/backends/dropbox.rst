@@ -75,7 +75,7 @@ It will give you ``AUTHORIZATION_CODE``.
 Obtain the refresh token
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-Usinh your ``APP_KEY``, ``APP_SECRET`` and ``AUTHORIZATION_KEY`` obtain the refresh token.
+Using your ``APP_KEY``, ``APP_SECRET`` and ``AUTHORIZATION_CODE`` obtain the refresh token.
 
 .. code-block:: shell
 
@@ -84,7 +84,7 @@ Usinh your ``APP_KEY``, ``APP_SECRET`` and ``AUTHORIZATION_KEY`` obtain the refr
    -H "Content-Type: application/x-www-form-urlencoded" \
    -X POST "https://api.dropboxapi.com/oauth2/token"
 
-The response would be:
+The response would be the following, where ``refresh_token`` is your ``REFRESH_TOKEN``:
 
 .. code-block:: json
 
@@ -92,8 +92,8 @@ The response would be:
       "access_token": "sl.************************",
       "token_type": "bearer",
       "expires_in": 14400,
-      "refresh_token": "************************", <-- your REFRESH_TOKEN
-      "scope": <SCOPES>,
+      "refresh_token": "************************",
+      "scope": "<SCOPES>",
       "uid": "************************",
       "account_id": "dbid:************************"
    }
