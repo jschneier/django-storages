@@ -1,9 +1,11 @@
-import datetime
+import datetime as dt
+import gc
 import gzip
 import io
 import os
 import pickle
 import threading
+import weakref
 from textwrap import dedent
 from unittest import mock
 from unittest import skipIf
@@ -149,6 +151,37 @@ class S3StorageTests(TestCase):
             Config=self.storage.transfer_config,
         )
 
+    def test_storage_save_does_not_retain_content(self):
+        """
+        Test that the uploaded file is freed without waiting for the garbage collector
+        """
+        if gc.isenabled():
+            self.addCleanup(gc.enable)
+        gc.disable()
+        self.addCleanup(gc.collect)
+
+        for gzip_enabled, name in ((False, "test.txt"), (True, "test.css")):
+            with self.subTest(gzip=gzip_enabled):
+                storage = s3.S3Storage(gzip=gzip_enabled)
+                storage._connections.connection = mock.MagicMock()
+                storage._unsigned_connections.connection = mock.MagicMock()
+
+                wrapper = None
+
+                def upload_fileobj(fileobj, **kwargs):
+                    nonlocal wrapper
+                    wrapper = weakref.ref(fileobj)
+                    fileobj.read()
+
+                # A plain function rather than a mock: a mock would keep the
+                # wrapper alive through call_args.
+                storage.bucket.Object.return_value.upload_fileobj = upload_fileobj
+
+                storage.save(name, ContentFile("new content"))
+
+                self.assertIsNotNone(wrapper)
+                self.assertIsNone(wrapper(), "the upload wrapper was retained")
+
     def test_storage_save_with_default_acl(self):
         """
         Test saving a file with user defined ACL.
@@ -279,7 +312,7 @@ class S3StorageTests(TestCase):
             },
             Config=self.storage.transfer_config,
         )
-        args, kwargs = obj.upload_fileobj.call_args
+        args, _kwargs = obj.upload_fileobj.call_args
         content = args[0]
         zfile = gzip.GzipFile(mode="rb", fileobj=content)
         self.assertEqual(zfile.read(), b"I should be gzip'd")
@@ -307,7 +340,7 @@ class S3StorageTests(TestCase):
             },
             Config=self.storage.transfer_config,
         )
-        args, kwargs = obj.upload_fileobj.call_args
+        args, _kwargs = obj.upload_fileobj.call_args
         content = args[0]
         zfile = gzip.GzipFile(mode="rb", fileobj=content)
         self.assertEqual(zfile.read(), b"I should be gzip'd")
@@ -672,7 +705,7 @@ class S3StorageTests(TestCase):
 
     def _test_storage_mtime(self, use_tz):
         obj = self.storage.bucket.Object.return_value
-        obj.last_modified = datetime.datetime.now(datetime.timezone.utc)
+        obj.last_modified = dt.datetime.now(dt.timezone.utc)
 
         name = "file.txt"
         self.assertIs(
@@ -728,11 +761,10 @@ class S3StorageTests(TestCase):
             self.assertEqual(storage.url_protocol, "https:")
 
     @mock.patch("storages.backends.s3.datetime")
-    def test_storage_url_custom_domain_signed_urls(self, dt):
+    def test_storage_url_custom_domain_signed_urls(self, mock_datetime):
         key_id = "test-key"
         filename = "file.txt"
-        pem = dedent(
-            """\
+        pem = dedent("""\
             -----BEGIN RSA PRIVATE KEY-----
             MIICWwIBAAKBgQCXVuwcMk+JmVSKuQ1K4dZx4Z1dEcRQgTlqvhAyljIpttXlZh2/
             fD3GkJCiqfwEmo+cdNK/LFzRj/CX8Wz1z1lH2USONpG6sAkotkatCbejiItDu5y6
@@ -747,8 +779,7 @@ class S3StorageTests(TestCase):
             waxahrRxQOKSr20c4wAzWnGddIUSO9I/VHs/al5EKsbBHrnOlQkwizSfuwqZtfZ7
             csNf8FeCFRiNELoLJwJAZxWBE2+8J9VW9AQ0SE7j4FyM/B8FvRhF5PLAAsw/OxHO
             SxiFP7Ptdac1tm5H5zOqaqSHWphI19HNNilXKmxuCA==
-            -----END RSA PRIVATE KEY-----"""
-        ).encode("ascii")
+            -----END RSA PRIVATE KEY-----""").encode("ascii")
 
         url = "https://mock.cloudfront.net/file.txt"
         signed_url = (
@@ -766,7 +797,7 @@ class S3StorageTests(TestCase):
             self.assertEqual(self.storage.url(filename), url)
 
             self.storage.querystring_auth = True
-            dt.utcnow.return_value = datetime.datetime.utcfromtimestamp(0)
+            mock_datetime.utcnow.return_value = dt.datetime.utcfromtimestamp(0)
             self.assertEqual(self.storage.url(filename), signed_url)
 
     def test_generated_url_is_encoded(self):
@@ -867,8 +898,7 @@ class S3StorageTests(TestCase):
         self.assertIsNone(storage.cloudfront_signer)
 
         key_id = "test-id"
-        pem = dedent(
-            """\
+        pem = dedent("""\
             -----BEGIN RSA PRIVATE KEY-----
             MIICWwIBAAKBgQCXVuwcMk+JmVSKuQ1K4dZx4Z1dEcRQgTlqvhAyljIpttXlZh2/
             fD3GkJCiqfwEmo+cdNK/LFzRj/CX8Wz1z1lH2USONpG6sAkotkatCbejiItDu5y6
@@ -883,8 +913,7 @@ class S3StorageTests(TestCase):
             waxahrRxQOKSr20c4wAzWnGddIUSO9I/VHs/al5EKsbBHrnOlQkwizSfuwqZtfZ7
             csNf8FeCFRiNELoLJwJAZxWBE2+8J9VW9AQ0SE7j4FyM/B8FvRhF5PLAAsw/OxHO
             SxiFP7Ptdac1tm5H5zOqaqSHWphI19HNNilXKmxuCA==
-            -----END RSA PRIVATE KEY-----"""
-        ).encode("ascii")
+            -----END RSA PRIVATE KEY-----""").encode("ascii")
 
         with override_settings(AWS_CLOUDFRONT_KEY_ID=key_id, AWS_CLOUDFRONT_KEY=pem):
             storage = s3.S3Storage()
@@ -1198,6 +1227,16 @@ class S3StorageTestsWithMoto(TestCase):
             content_lines = file.readlines()
             file.close()
         self.assertEqual(content_lines, [b"line1\n", b"line2\r\n", b"more\r", b"text"])
+
+    def test_reopening_change_modes(self):
+        name = "test_reopening_change_modes.txt"
+        self.storage.save(name, io.BytesIO(b"line1\nline2\n"))
+
+        with self.storage.open(name, "r") as file:
+            self.assertEqual(file.read(), "line1\nline2\n")
+
+        with file.open("rb"):
+            self.assertEqual(file.read(), b"line1\nline2\n")
 
 
 class TestBackwardsNames(TestCase):
