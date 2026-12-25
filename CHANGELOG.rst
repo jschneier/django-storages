@@ -28,6 +28,11 @@ Google Cloud
 
 .. _#1574: https://github.com/jschneier/django-storages/pull/1574
 
+Libcloud
+--------
+
+- **Deprecated**: This backend will be removed in a future version, please use the S3, Google Cloud or Azure backend instead
+
 S3
 --
 
