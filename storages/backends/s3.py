@@ -186,7 +186,7 @@ class S3File(CompressedFileMixin, File):
                 elif "b" not in self._mode:
                     if hasattr(self._file, "readable"):
                         # For versions > Python 3.10 compatibility
-                        # See SpooledTemporaryFile changes in 3.11 (https://docs.python.org/3/library/tempfile.html) # noqa: E501
+                        # See SpooledTemporaryFile changes in 3.11 (https://docs.python.org/3/library/tempfile.html)
                         # Now fully implements the io.BufferedIOBase and io.TextIOBase abstract base classes allowing the file # noqa: E501
                         # to be readable in the mode that it was specified (without accessing the underlying _file object). # noqa: E501
                         # In this case, we need to wrap the file in a TextIOWrapper to ensure that the file is read as a text file. # noqa: E501

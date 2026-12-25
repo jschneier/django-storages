@@ -7,7 +7,12 @@ X.YY.Z (UNRELEASED)
 General
 -------
 
-- Add support for Django 5.2
+- Add support for Django 5.2, 6.0 and 6.1 (`#1520`_, `#1545`_, `#1572`_)
+- Add support for Python 3.13 and 3.14 (`#1545`_)
+
+.. _#1520: https://github.com/jschneier/django-storages/pull/1520
+.. _#1545: https://github.com/jschneier/django-storages/pull/1545
+.. _#1572: https://github.com/jschneier/django-storages/pull/1572
 
 Google Cloud
 ------------
@@ -15,6 +20,13 @@ Google Cloud
 - Fix concurrent uploads overwriting each other when ``file_overwrite`` is ``False`` (`#1574`_)
 
 .. _#1574: https://github.com/jschneier/django-storages/pull/1574
+
+S3
+--
+
+- Fix text mode files with non-ASCII characters being cut short or rejected on upload (`#1598`_)
+
+.. _#1598: https://github.com/jschneier/django-storages/pull/1598
 
 1.14.6 (2025-04-01)
 *******************

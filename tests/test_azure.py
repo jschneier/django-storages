@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 from datetime import timedelta
 from unittest import mock
 
@@ -155,9 +155,7 @@ class AzureStorageTest(TestCase):
         self.storage._client.get_blob_client.return_value = blob_mock
         self.storage.account_name = self.account_name
 
-        fixed_time = make_aware(
-            datetime.datetime(2016, 11, 6, 4), datetime.timezone.utc
-        )
+        fixed_time = make_aware(dt.datetime(2016, 11, 6, 4), dt.timezone.utc)
 
         with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
             # Implicit read permission
@@ -215,9 +213,7 @@ class AzureStorageTest(TestCase):
         self.storage._service_client = service_client
         self.storage.token_credential = "token_credential"
 
-        fixed_time = make_aware(
-            datetime.datetime(2016, 11, 6, 4), datetime.timezone.utc
-        )
+        fixed_time = make_aware(dt.datetime(2016, 11, 6, 4), dt.timezone.utc)
         with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
             d_mocked.utcnow.return_value = fixed_time
             service_client.get_user_delegation_key.return_value = "user delegation key"

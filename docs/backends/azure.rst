@@ -257,3 +257,18 @@ You can specify these parameters by::
 
     az_storage = AzureStorage()
     az_url = az_storage.url(blob_name, parameters={'content_type': 'text/html;'})
+
+Upload URLs
+~~~~~~~~~~~
+
+To let a browser upload a file straight to the container, without going through your server, use ``mode`` to get a
+signed URL with write permission::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url("videos/clip.mp4", mode="w", expire=600)
+
+The upload must be a ``PUT`` request with the header ``x-ms-blob-type: BlockBlob``.
+
+The URL is for that exact name, so an existing file is replaced even if ``overwrite_files`` is ``False``. The storage
+account also needs a CORS rule that allows the upload.
