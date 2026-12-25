@@ -17,6 +17,7 @@ General
 Azure
 -----
 
+- Fix ``client_options`` being ignored when ``connection_string`` is set
 - Fix signed URLs with a user delegation key failing when the server's clock is ahead of Azure's (`#1513`_)
 - Fix setting ``account_url`` in ``client_options`` raising an error (`#1539`_)
 

@@ -159,7 +159,9 @@ class AzureStorage(BaseStorage):
 
     def _get_service_client(self):
         if self.connection_string is not None:
-            return BlobServiceClient.from_connection_string(self.connection_string)
+            return BlobServiceClient.from_connection_string(
+                self.connection_string, **self.client_options
+            )
 
         account_domain = "{}.blob.{}".format(self.account_name, self.endpoint_suffix)
         account_url = "{}://{}".format(self.azure_protocol, account_domain)
