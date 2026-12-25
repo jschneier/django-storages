@@ -153,12 +153,7 @@ class S3StorageTests(TestCase):
 
     def test_storage_save_does_not_retain_content(self):
         """
-        Test that the wrapper _save builds does not outlive the call
-
-        The wrapper is unreachable once _save returns, but restoring ``close``
-        by assigning the bound method back onto the wrapper would make it
-        reference itself. Reference counting could then never free it, and the
-        uploaded payload would stay resident until a cyclic collection ran.
+        Test that the uploaded file is freed without waiting for the garbage collector
         """
         if gc.isenabled():
             self.addCleanup(gc.enable)
