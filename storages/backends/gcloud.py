@@ -200,8 +200,7 @@ class GoogleCloudStorage(BaseStorage):
         except PreconditionFailed:
             if self.file_overwrite:
                 raise
-            # Try one more time in case of a lost race; get_available_name will
-            # pick a new name.
+            # Lost a race for this name. Retry, and get_available_name() picks another.
             return super().save(name, content, max_length=max_length)
 
     def _save(self, name, content):
