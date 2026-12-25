@@ -105,6 +105,16 @@ class GCloudStorageTests(GCloudTestCase):
             predefined_acl="projectPrivate",
         )
 
+    def test_open_write_closed_again(self):
+        f = self.storage.open(self.filename, "wb")
+        f.write("content")
+        f.close()
+        # io.TextIOWrapper does the same when it is cleaned up
+        f.closed  # noqa: B018
+        f.close()
+
+        f.blob.upload_from_file.assert_called_once()
+
     def test_save(self):
         data = "This is some test content."
         content = ContentFile(data)
