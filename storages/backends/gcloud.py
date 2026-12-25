@@ -202,7 +202,7 @@ class GoogleCloudStorage(BaseStorage):
                 raise
             # Try one more time in case of a lost race; get_available_name will
             # pick a new name.
-           return super().save(name, content, max_length=max_length)
+            return super().save(name, content, max_length=max_length)
 
     def _save(self, name, content):
         cleaned_name = clean_name(name)

@@ -12,7 +12,9 @@ General
 Google Cloud
 ------------
 
-- With ``file_overwrite=False``, upload with the ``ifGenerationMatch=0`` precondition to ensure concurrent writes to the same filename cannot overwrite each other.
+- Fix concurrent uploads overwriting each other when ``file_overwrite`` is ``False`` (`#1574`_)
+
+.. _#1574: https://github.com/jschneier/django-storages/pull/1574
 
 1.14.6 (2025-04-01)
 *******************
