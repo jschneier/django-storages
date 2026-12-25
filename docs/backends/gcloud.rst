@@ -101,7 +101,19 @@ URL Parameters
 **************
 
 ``GoogleCloudStorage.url()`` accepts ``parameters`` to change a single signed URL. They are passed to Google's
-`generate_signed_url`_. For example, to let a browser upload a file straight to the bucket::
+`generate_signed_url`_. For example, to have the browser download a file::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url("report.pdf", parameters={"response_disposition": "attachment"})
+
+The parameters have no effect on public URLs.
+
+Upload URLs
+***********
+
+To let a browser upload a file straight to the bucket, without going through your server, use ``parameters`` to get a
+signed URL for a ``PUT`` request::
 
     from django.core.files.storage import default_storage
 
@@ -110,7 +122,10 @@ URL Parameters
         parameters={"method": "PUT", "content_type": "video/mp4"},
     )
 
-The upload must then be a ``PUT`` request with the same ``Content-Type``. The parameters have no effect on public URLs.
+The upload must have the same ``Content-Type``.
+
+The URL is for that exact name, so an existing file is replaced even if ``file_overwrite`` is ``False``. The bucket also
+needs a CORS configuration that allows the upload.
 
 .. _generate_signed_url: https://cloud.google.com/python/docs/reference/storage/latest/google.cloud.storage.blob.Blob#google_cloud_storage_blob_Blob_generate_signed_url
 
