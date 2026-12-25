@@ -185,7 +185,7 @@ class AzureStorage(BaseStorage):
             )
             options["api_version"] = self.api_version
 
-        # allow account url override for very custom azure instances/routing
+        # Let client_options override the account URL
         if "account_url" in options:
             return BlobServiceClient(credential=credential, **options)
 

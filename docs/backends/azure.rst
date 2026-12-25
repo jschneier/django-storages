@@ -191,6 +191,7 @@ Settings
 
   A dict of kwarg options to send to the ``BlobServiceClient``. A partial list of options can be found
   `in the client docs <https://learn.microsoft.com/en-us/python/api/azure-storage-blob/azure.storage.blob.blobserviceclient?view=azure-python#keyword-only-parameters>`__.
+  Set ``account_url`` here if your storage account has a non-standard address.
 
   Additionally, this setting can be used to configure the client retry settings. To see how follow the
   `Python retry docs <https://learn.microsoft.com/en-us/azure/storage/blobs/storage-retry-policy-python>`__.
