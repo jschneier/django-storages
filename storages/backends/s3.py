@@ -23,6 +23,7 @@ from storages.compress import CompressStorageMixin
 from storages.utils import ReadBytesWrapper
 from storages.utils import check_location
 from storages.utils import clean_name
+from storages.utils import get_available_overwrite_name
 from storages.utils import is_seekable
 from storages.utils import lookup_env
 from storages.utils import safe_join
@@ -198,7 +199,7 @@ class S3File(CompressedFileMixin, File):
                 elif "b" not in self._mode:
                     if hasattr(self._file, "readable"):
                         # For versions > Python 3.10 compatibility
-                        # See SpooledTemporaryFile changes in 3.11 (https://docs.python.org/3/library/tempfile.html) # noqa: E501
+                        # See SpooledTemporaryFile changes in 3.11 (https://docs.python.org/3/library/tempfile.html)
                         # Now fully implements the io.BufferedIOBase and io.TextIOBase abstract base classes allowing the file # noqa: E501
                         # to be readable in the mode that it was specified (without accessing the underlying _file object). # noqa: E501
                         # In this case, we need to wrap the file in a TextIOWrapper to ensure that the file is read as a text file. # noqa: E501
@@ -442,7 +443,7 @@ class S3Storage(CompressStorageMixin, BaseStorage):
                     "image/svg+xml",
                 ),
             ),
-            "url_protocol": setting("AWS_S3_URL_PROTOCOL", "https:"),
+            "url_protocol": setting("AWS_S3_URL_PROTOCOL") or "https:",
             "endpoint_url": setting("AWS_S3_ENDPOINT_URL"),
             "proxies": setting("AWS_S3_PROXIES"),
             "region_name": setting("AWS_S3_REGION_NAME"),
@@ -571,12 +572,13 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         obj = self.bucket.Object(name)
 
         # Workaround file being closed errantly see: https://github.com/boto/s3transfer/issues/80
-        original_close = content.close
+        # Restore close() with `del`: assigning the original back would make `content`
+        # reference itself, which keeps the whole file in memory after the upload.
         content.close = lambda: None
         try:
             obj.upload_fileobj(content, ExtraArgs=params, Config=self.transfer_config)
         finally:
-            content.close = original_close
+            del content.close
         return cleaned_name
 
     def delete(self, name):
@@ -592,12 +594,12 @@ class S3Storage(CompressStorageMixin, BaseStorage):
             raise
 
     def exists(self, name):
-        if self.file_overwrite:
-            return False
-
         name = self._normalize_name(clean_name(name))
+        params = _filter_download_params(self.get_object_parameters(name))
         try:
-            self.connection.meta.client.head_object(Bucket=self.bucket_name, Key=name)
+            self.connection.meta.client.head_object(
+                Bucket=self.bucket_name, Key=name, **params
+            )
             return True
         except ClientError as err:
             if err.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
@@ -710,6 +712,13 @@ class S3Storage(CompressStorageMixin, BaseStorage):
             "get_object", Params=params, ExpiresIn=expire, HttpMethod=http_method
         )
         return url
+
+    def get_available_name(self, name, max_length=None):
+        """Overwrite existing file with the same name."""
+        name = clean_name(name)
+        if self.file_overwrite:
+            return get_available_overwrite_name(name, max_length)
+        return super().get_available_name(name, max_length)
 
 
 class S3StaticStorage(S3Storage):

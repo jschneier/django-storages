@@ -20,6 +20,7 @@ from django.utils.deconstruct import deconstructible
 
 from storages.base import BaseStorage
 from storages.utils import clean_name
+from storages.utils import get_available_overwrite_name
 from storages.utils import safe_join
 from storages.utils import setting
 from storages.utils import to_bytes
@@ -183,6 +184,11 @@ class AzureStorage(BaseStorage):
                 DeprecationWarning,
             )
             options["api_version"] = self.api_version
+
+        # Let client_options override the account URL
+        if "account_url" in options:
+            return BlobServiceClient(credential=credential, **options)
+
         return BlobServiceClient(account_url, credential=credential, **options)
 
     @property
@@ -211,10 +217,11 @@ class AzureStorage(BaseStorage):
             self._user_delegation_key is None
             or expiry > self._user_delegation_key_expiry
         ):
-            now = datetime.utcnow()
-            key_expiry_time = now + timedelta(days=7)
+            # Make sure the key is valid as soon as we get it and less than 7 days
+            key_start_time = datetime.utcnow() - timedelta(minutes=5)
+            key_expiry_time = key_start_time + timedelta(days=7, minutes=-10)
             self._user_delegation_key = self.service_client.get_user_delegation_key(
-                key_start_time=now, key_expiry_time=key_expiry_time
+                key_start_time=key_start_time, key_expiry_time=key_expiry_time
             )
             self._user_delegation_key_expiry = key_expiry_time
 
@@ -240,12 +247,19 @@ class AzureStorage(BaseStorage):
     def _open(self, name, mode="rb"):
         return AzureStorageFile(name, mode, self)
 
+    def get_available_name(self, name, max_length=_AZURE_NAME_MAX_LEN):
+        """
+        Returns a filename that's free on the target storage system, and
+        available for new content to be written to.
+        """
+        name = clean_name(name)
+        if self.overwrite_files:
+            return get_available_overwrite_name(name, max_length)
+        return super().get_available_name(name, max_length)
+
     def exists(self, name):
         if not name:
             return True
-
-        if self.overwrite_files:
-            return False
 
         blob_client = self.client.get_blob_client(self._get_valid_path(name))
         return blob_client.exists()

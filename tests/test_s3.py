@@ -1,9 +1,11 @@
-import datetime
+import datetime as dt
+import gc
 import gzip
 import io
 import os
 import pickle
 import threading
+import weakref
 from textwrap import dedent
 from unittest import mock
 from unittest import skipIf
@@ -21,7 +23,7 @@ from django.core.files.base import File
 from django.test import TestCase
 from django.test import override_settings
 from django.utils.timezone import is_aware
-from moto import mock_s3
+from moto import mock_aws
 
 from storages.backends import s3
 from tests.utils import NonSeekableContentFile
@@ -148,6 +150,37 @@ class S3StorageTests(TestCase):
             },
             Config=self.storage.transfer_config,
         )
+
+    def test_storage_save_does_not_retain_content(self):
+        """
+        Test that the uploaded file is freed without waiting for the garbage collector
+        """
+        if gc.isenabled():
+            self.addCleanup(gc.enable)
+        gc.disable()
+        self.addCleanup(gc.collect)
+
+        for gzip_enabled, name in ((False, "test.txt"), (True, "test.css")):
+            with self.subTest(gzip=gzip_enabled):
+                storage = s3.S3Storage(gzip=gzip_enabled)
+                storage._connections.connection = mock.MagicMock()
+                storage._unsigned_connections.connection = mock.MagicMock()
+
+                wrapper = None
+
+                def upload_fileobj(fileobj, **kwargs):
+                    nonlocal wrapper
+                    wrapper = weakref.ref(fileobj)
+                    fileobj.read()
+
+                # A plain function rather than a mock: a mock would keep the
+                # wrapper alive through call_args.
+                storage.bucket.Object.return_value.upload_fileobj = upload_fileobj
+
+                storage.save(name, ContentFile("new content"))
+
+                self.assertIsNotNone(wrapper)
+                self.assertIsNone(wrapper(), "the upload wrapper was retained")
 
     def test_storage_save_with_default_acl(self):
         """
@@ -279,7 +312,7 @@ class S3StorageTests(TestCase):
             },
             Config=self.storage.transfer_config,
         )
-        args, kwargs = obj.upload_fileobj.call_args
+        args, _kwargs = obj.upload_fileobj.call_args
         content = args[0]
         zfile = gzip.GzipFile(mode="rb", fileobj=content)
         self.assertEqual(zfile.read(), b"I should be gzip'd")
@@ -307,7 +340,7 @@ class S3StorageTests(TestCase):
             },
             Config=self.storage.transfer_config,
         )
-        args, kwargs = obj.upload_fileobj.call_args
+        args, _kwargs = obj.upload_fileobj.call_args
         content = args[0]
         zfile = gzip.GzipFile(mode="rb", fileobj=content)
         self.assertEqual(zfile.read(), b"I should be gzip'd")
@@ -496,15 +529,22 @@ class S3StorageTests(TestCase):
         )
 
     def test_storage_exists(self):
-        self.storage.file_overwrite = False
         self.assertTrue(self.storage.exists("file.txt"))
         self.storage.connection.meta.client.head_object.assert_called_with(
             Bucket=self.storage.bucket_name,
             Key="file.txt",
         )
 
-    def test_storage_exists_false(self):
+    def test_storage_exists_ssec(self):
+        params = {"SSECustomerKey": "xyz", "CacheControl": "never"}
+        self.storage.get_object_parameters = lambda name: params
         self.storage.file_overwrite = False
+        self.assertTrue(self.storage.exists("file.txt"))
+        self.storage.connection.meta.client.head_object.assert_called_with(
+            Bucket=self.storage.bucket_name, Key="file.txt", SSECustomerKey="xyz"
+        )
+
+    def test_storage_exists_false(self):
         self.storage.connection.meta.client.head_object.side_effect = ClientError(
             {"Error": {}, "ResponseMetadata": {"HTTPStatusCode": 404}},
             "HeadObject",
@@ -516,7 +556,6 @@ class S3StorageTests(TestCase):
         )
 
     def test_storage_exists_other_error_reraise(self):
-        self.storage.file_overwrite = False
         self.storage.connection.meta.client.head_object.side_effect = ClientError(
             {"Error": {}, "ResponseMetadata": {"HTTPStatusCode": 403}},
             "HeadObject",
@@ -527,10 +566,6 @@ class S3StorageTests(TestCase):
         self.assertEqual(
             cm.exception.response["ResponseMetadata"]["HTTPStatusCode"], 403
         )
-
-    def test_storage_exists_overwrite(self):
-        self.storage.file_overwrite = True
-        self.assertFalse(self.storage.exists("foo"))
 
     def test_storage_delete(self):
         self.storage.delete("path/to/file.txt")
@@ -670,7 +705,7 @@ class S3StorageTests(TestCase):
 
     def _test_storage_mtime(self, use_tz):
         obj = self.storage.bucket.Object.return_value
-        obj.last_modified = datetime.datetime.now(datetime.timezone.utc)
+        obj.last_modified = dt.datetime.now(dt.timezone.utc)
 
         name = "file.txt"
         self.assertIs(
@@ -717,12 +752,19 @@ class S3StorageTests(TestCase):
         self.storage.url("test_name")
         self.storage.unsigned_connection.meta.client.generate_presigned_url.assert_called_once()
 
+    def test_url_protocol(self):
+        self.assertFalse(hasattr(settings, "AWS_S3_URL_PROTOCOL"))
+        self.assertEqual(self.storage.url_protocol, "https:")
+
+        with override_settings(AWS_S3_URL_PROTOCOL=None):
+            storage = s3.S3Storage()
+            self.assertEqual(storage.url_protocol, "https:")
+
     @mock.patch("storages.backends.s3.datetime")
-    def test_storage_url_custom_domain_signed_urls(self, dt):
+    def test_storage_url_custom_domain_signed_urls(self, mock_datetime):
         key_id = "test-key"
         filename = "file.txt"
-        pem = dedent(
-            """\
+        pem = dedent("""\
             -----BEGIN RSA PRIVATE KEY-----
             MIICWwIBAAKBgQCXVuwcMk+JmVSKuQ1K4dZx4Z1dEcRQgTlqvhAyljIpttXlZh2/
             fD3GkJCiqfwEmo+cdNK/LFzRj/CX8Wz1z1lH2USONpG6sAkotkatCbejiItDu5y6
@@ -737,8 +779,7 @@ class S3StorageTests(TestCase):
             waxahrRxQOKSr20c4wAzWnGddIUSO9I/VHs/al5EKsbBHrnOlQkwizSfuwqZtfZ7
             csNf8FeCFRiNELoLJwJAZxWBE2+8J9VW9AQ0SE7j4FyM/B8FvRhF5PLAAsw/OxHO
             SxiFP7Ptdac1tm5H5zOqaqSHWphI19HNNilXKmxuCA==
-            -----END RSA PRIVATE KEY-----"""
-        ).encode("ascii")
+            -----END RSA PRIVATE KEY-----""").encode("ascii")
 
         url = "https://mock.cloudfront.net/file.txt"
         signed_url = (
@@ -756,7 +797,7 @@ class S3StorageTests(TestCase):
             self.assertEqual(self.storage.url(filename), url)
 
             self.storage.querystring_auth = True
-            dt.utcnow.return_value = datetime.datetime.utcfromtimestamp(0)
+            mock_datetime.utcnow.return_value = dt.datetime.utcfromtimestamp(0)
             self.assertEqual(self.storage.url(filename), signed_url)
 
     def test_generated_url_is_encoded(self):
@@ -857,8 +898,7 @@ class S3StorageTests(TestCase):
         self.assertIsNone(storage.cloudfront_signer)
 
         key_id = "test-id"
-        pem = dedent(
-            """\
+        pem = dedent("""\
             -----BEGIN RSA PRIVATE KEY-----
             MIICWwIBAAKBgQCXVuwcMk+JmVSKuQ1K4dZx4Z1dEcRQgTlqvhAyljIpttXlZh2/
             fD3GkJCiqfwEmo+cdNK/LFzRj/CX8Wz1z1lH2USONpG6sAkotkatCbejiItDu5y6
@@ -873,8 +913,7 @@ class S3StorageTests(TestCase):
             waxahrRxQOKSr20c4wAzWnGddIUSO9I/VHs/al5EKsbBHrnOlQkwizSfuwqZtfZ7
             csNf8FeCFRiNELoLJwJAZxWBE2+8J9VW9AQ0SE7j4FyM/B8FvRhF5PLAAsw/OxHO
             SxiFP7Ptdac1tm5H5zOqaqSHWphI19HNNilXKmxuCA==
-            -----END RSA PRIVATE KEY-----"""
-        ).encode("ascii")
+            -----END RSA PRIVATE KEY-----""").encode("ascii")
 
         with override_settings(AWS_CLOUDFRONT_KEY_ID=key_id, AWS_CLOUDFRONT_KEY=pem):
             storage = s3.S3Storage()
@@ -1017,8 +1056,6 @@ class S3ManifestStaticStorageTests(TestCase):
 
 
 class S3FileTests(TestCase):
-    # Remove the override_settings after Python3.7 is dropped
-    @override_settings(AWS_S3_OBJECT_PARAMETERS={"ContentType": "text/html"})
     def setUp(self) -> None:
         self.storage = s3.S3Storage()
         self.storage._connections.connection = mock.MagicMock()
@@ -1086,10 +1123,10 @@ class S3FileTests(TestCase):
             self.assertEqual(fp._mode, "rb")
 
 
-@mock_s3
+@mock_aws
 class S3StorageTestsWithMoto(TestCase):
     """
-    Using mock_s3 as a class decorator automatically decorates methods,
+    Using mock_aws as a class decorator automatically decorates methods,
     but NOT classmethods or staticmethods.
     """
 

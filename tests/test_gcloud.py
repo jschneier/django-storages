@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import gzip
 import mimetypes
 from datetime import timedelta
@@ -10,10 +10,12 @@ from django.test import TestCase
 from django.test import override_settings
 from django.utils import timezone
 from google.cloud.exceptions import NotFound
+from google.cloud.exceptions import PreconditionFailed
 from google.cloud.storage.blob import Blob
 from google.cloud.storage.retry import DEFAULT_RETRY
 
 from storages.backends import gcloud
+from storages.backends.gcloud import GoogleCloudFile
 
 
 class GCloudTestCase(TestCase):
@@ -42,7 +44,7 @@ class GCloudStorageTests(GCloudTestCase):
                 self.filename, chunk_size=None
             )
 
-            f.blob.download_to_file = lambda tmpfile: tmpfile.write(data)
+            f.blob.download_to_file = lambda tmpfile, **kwargs: tmpfile.write(data)
             self.assertEqual(f.read(), data)
 
     def test_open_read_num_bytes(self):
@@ -55,7 +57,7 @@ class GCloudStorageTests(GCloudTestCase):
                 self.filename, chunk_size=None
             )
 
-            f.blob.download_to_file = lambda tmpfile: tmpfile.write(data)
+            f.blob.download_to_file = lambda tmpfile, **kwargs: tmpfile.write(data)
             self.assertEqual(f.read(num_bytes), data[0:num_bytes])
 
     def test_open_read_nonexistent(self):
@@ -103,6 +105,16 @@ class GCloudStorageTests(GCloudTestCase):
             predefined_acl="projectPrivate",
         )
 
+    def test_open_write_closed_again(self):
+        f = self.storage.open(self.filename, "wb")
+        f.write("content")
+        f.close()
+        # io.TextIOWrapper does the same when it is cleaned up
+        f.closed  # noqa: B018
+        f.close()
+
+        f.blob.upload_from_file.assert_called_once()
+
     def test_save(self):
         data = "This is some test content."
         content = ContentFile(data)
@@ -136,6 +148,23 @@ class GCloudStorageTests(GCloudTestCase):
             predefined_acl=None,
         )
 
+    def test_save_without_overwrite_retries_under_another_name(self):
+        # A concurrent save takes the name after get_available_name() found
+        # it free: the upload answers 412 and the name is then taken.
+        self.storage.file_overwrite = False
+        self.storage.exists = mock.Mock(side_effect=[False, True, False])
+        upload = self.storage.bucket.get_blob().upload_from_file
+        upload.side_effect = [PreconditionFailed("exists"), None]
+        content = ContentFile("This is some test content.")
+
+        name = self.storage.save(self.filename, content)
+
+        self.assertNotEqual(name, self.filename)
+        self.assertRegex(name, r"^test_file_\w{7}\.txt$")
+        self.assertEqual(upload.call_count, 2)
+        for call in upload.call_args_list:
+            self.assertEqual(call.kwargs["if_generation_match"], 0)
+
     def test_save_with_default_acl(self):
         data = "This is some test ủⓝï℅ⅆℇ content."
         filename = "ủⓝï℅ⅆℇ.txt"
@@ -167,7 +196,6 @@ class GCloudStorageTests(GCloudTestCase):
         )
 
     def test_exists(self):
-        self.storage.file_overwrite = False
         self.storage._bucket = mock.MagicMock()
         self.assertTrue(self.storage.exists(self.filename))
         self.storage._bucket.get_blob.assert_called_with(self.filename)
@@ -186,10 +214,6 @@ class GCloudStorageTests(GCloudTestCase):
     def test_exists_bucket(self):
         # exists('') should return True if the bucket exists
         self.assertTrue(self.storage.exists(""))
-
-    def test_exists_file_overwrite(self):
-        self.storage.file_overwrite = True
-        self.assertFalse(self.storage.exists(self.filename))
 
     def test_listdir(self):
         file_names = ["some/path/1.txt", "2.txt", "other/path/3.txt", "4.txt"]
@@ -277,8 +301,8 @@ class GCloudStorageTests(GCloudTestCase):
         self.assertRaises(NotFound, self.storage.size, self.filename)
 
     def test_get_modified_time(self):
-        naive_date = datetime.datetime(2017, 1, 2, 3, 4, 5, 678)
-        aware_date = timezone.make_aware(naive_date, datetime.timezone.utc)
+        naive_date = dt.datetime(2017, 1, 2, 3, 4, 5, 678)
+        aware_date = timezone.make_aware(naive_date, dt.timezone.utc)
 
         self.storage._bucket = mock.MagicMock()
         blob = mock.MagicMock()
@@ -299,8 +323,8 @@ class GCloudStorageTests(GCloudTestCase):
             self.storage._bucket.get_blob.assert_called_with(self.filename)
 
     def test_get_created_time(self):
-        naive_date = datetime.datetime(2017, 1, 2, 3, 4, 5, 678)
-        aware_date = timezone.make_aware(naive_date, datetime.timezone.utc)
+        naive_date = dt.datetime(2017, 1, 2, 3, 4, 5, 678)
+        aware_date = timezone.make_aware(naive_date, dt.timezone.utc)
 
         self.storage._bucket = mock.MagicMock()
         blob = mock.MagicMock()
@@ -442,7 +466,7 @@ class GCloudStorageTests(GCloudTestCase):
             predefined_acl=None,
             content_type="text/css",
         )
-        args, kwargs = obj.upload_from_file.call_args
+        args, _kwargs = obj.upload_from_file.call_args
         content = args[0]
         zfile = gzip.GzipFile(mode="rb", fileobj=content)
         self.assertEqual(zfile.read(), b"I should be gzip'd")
@@ -509,6 +533,79 @@ class GCloudStorageTests(GCloudTestCase):
                 self.filename, chunk_size=chunk_size
             )
 
+    def test_iam_sign_blob_setting(self):
+        self.assertEqual(self.storage.iam_sign_blob, False)
+        with override_settings(GS_IAM_SIGN_BLOB=True):
+            storage = gcloud.GoogleCloudStorage()
+            self.assertEqual(storage.iam_sign_blob, True)
+
+    def test_sa_email_setting(self):
+        self.assertEqual(self.storage.sa_email, None)
+        with override_settings(GS_SA_EMAIL="service_account_email@gmail.com"):
+            storage = gcloud.GoogleCloudStorage()
+            self.assertEqual(storage.sa_email, "service_account_email@gmail.com")
+
+    def test_iam_sign_blob_no_service_account_email_raises_attribute_error(self):
+        with override_settings(GS_IAM_SIGN_BLOB=True):
+            storage = gcloud.GoogleCloudStorage()
+            storage._bucket = mock.MagicMock()
+            storage.credentials = mock.MagicMock()
+            # deleting mocked attribute to simulate no service_account_email
+            del storage.credentials.service_account_email
+            # simulating access token
+            storage.credentials.token = "1234"
+            # no sa_email or adc service_account_email found
+            with self.assertRaises(
+                AttributeError,
+                msg=(
+                    "Sign Blob API requires service_account_email to be available "
+                    "through ADC or setting `sa_email`"
+                ),
+            ):
+                storage.url(self.filename)
+
+    def test_iam_sign_blob_with_adc_service_account_email(self):
+        with override_settings(GS_IAM_SIGN_BLOB=True):
+            storage = gcloud.GoogleCloudStorage()
+            storage._bucket = mock.MagicMock()
+            storage.credentials = mock.MagicMock()
+            # simulating adc service account email
+            storage.credentials.service_account_email = "service@gmail.com"
+            # simulating access token
+            storage.credentials.token = "1234"
+            blob = mock.MagicMock()
+            storage._bucket.blob.return_value = blob
+            storage.url(self.filename)
+            # called with adc service account email and access token
+            blob.generate_signed_url.assert_called_with(
+                expiration=timedelta(seconds=86400),
+                version="v4",
+                service_account_email=storage.credentials.service_account_email,
+                access_token=storage.credentials.token,
+            )
+
+    def test_iam_sign_blob_with_sa_email_setting(self):
+        with override_settings(
+            GS_IAM_SIGN_BLOB=True, GS_SA_EMAIL="service_account_email@gmail.com"
+        ):
+            storage = gcloud.GoogleCloudStorage()
+            storage._bucket = mock.MagicMock()
+            storage.credentials = mock.MagicMock()
+            # simulating adc service account email
+            storage.credentials.service_account_email = "service@gmail.com"
+            # simulating access token
+            storage.credentials.token = "1234"
+            blob = mock.MagicMock()
+            storage._bucket.blob.return_value = blob
+            storage.url(self.filename)
+            # called with sa_email as it has final say
+            blob.generate_signed_url.assert_called_with(
+                expiration=timedelta(seconds=86400),
+                version="v4",
+                service_account_email=storage.sa_email,
+                access_token=storage.credentials.token,
+            )
+
 
 class GoogleCloudGzipClientTests(GCloudTestCase):
     def setUp(self):
@@ -520,7 +617,7 @@ class GoogleCloudGzipClientTests(GCloudTestCase):
         """
         Test saving a gzipped file
         """
-        name = "test_storage_save.js.gz"
+        name = "test_storage_save.css.gz"
         content = ContentFile("I am gzip'd", name=name)
 
         blob = Blob("x", None)
@@ -536,7 +633,7 @@ class GoogleCloudGzipClientTests(GCloudTestCase):
                 retry=DEFAULT_RETRY,
                 size=11,
                 predefined_acl=None,
-                content_type="application/javascript",
+                content_type="text/css",
             )
         finally:
             patcher.stop()
@@ -565,9 +662,23 @@ class GoogleCloudGzipClientTests(GCloudTestCase):
                 predefined_acl=None,
                 content_type="text/css",
             )
-            args, kwargs = obj.upload_from_file.call_args
+            args, _kwargs = obj.upload_from_file.call_args
             content = args[0]
             zfile = gzip.GzipFile(mode="rb", fileobj=content)
             self.assertEqual(zfile.read(), b"I should be gzip'd")
         finally:
             patcher.stop()
+
+    def test_storage_read_gzip(self, *args):
+        """
+        Test reading a gzipped file decompresses content only once.
+        """
+        name = "test_storage_save.css"
+        file = GoogleCloudFile(name, "rb", self.storage)
+        blob = mock.MagicMock()
+        file.blob = blob
+        blob.download_to_file = lambda f, checksum=None: f.write(b"No gzip")
+        blob.content_encoding = "gzip"
+        f = file._get_file()
+
+        f.read()  # This should not fail

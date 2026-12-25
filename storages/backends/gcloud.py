@@ -14,12 +14,17 @@ from storages.base import BaseStorage
 from storages.compress import CompressedFileMixin
 from storages.utils import check_location
 from storages.utils import clean_name
+from storages.utils import get_available_overwrite_name
 from storages.utils import safe_join
 from storages.utils import setting
 from storages.utils import to_bytes
 
 try:
+    from google import auth
+    from google.auth.credentials import TokenState
+    from google.auth.transport import requests
     from google.cloud.exceptions import NotFound
+    from google.cloud.exceptions import PreconditionFailed
     from google.cloud.storage import Blob
     from google.cloud.storage import Client
     from google.cloud.storage.blob import _quote
@@ -62,10 +67,9 @@ class GoogleCloudFile(CompressedFileMixin, File):
             )
             if "r" in self._mode:
                 self._is_dirty = False
-                self.blob.download_to_file(self._file)
+                # This automatically decompresses the file
+                self.blob.download_to_file(self._file, checksum="crc32c")
                 self._file.seek(0)
-            if self._storage.gzip and self.blob.content_encoding == "gzip":
-                self._file = self._decompress_file(mode=self._mode, file=self._file)
         return self._file
 
     def _set_file(self, value):
@@ -99,6 +103,7 @@ class GoogleCloudFile(CompressedFileMixin, File):
                     retry=DEFAULT_RETRY,
                     predefined_acl=blob_params.get("acl", self._storage.default_acl),
                 )
+                self._is_dirty = False
             self._file.close()
             self._file = None
 
@@ -141,11 +146,19 @@ class GoogleCloudStorage(BaseStorage):
             # roll over.
             "max_memory_size": setting("GS_MAX_MEMORY_SIZE", 0),
             "blob_chunk_size": setting("GS_BLOB_CHUNK_SIZE"),
+            # use in cases where service account key isn't available in env
+            # in such cases, sign blob api is REQUIRED for signing data
+            "iam_sign_blob": setting("GS_IAM_SIGN_BLOB", False),
+            "sa_email": setting("GS_SA_EMAIL"),
         }
 
     @property
     def client(self):
         if self._client is None:
+            if self.iam_sign_blob and not self.credentials:
+                self.credentials, self.project_id = auth.default(
+                    scopes=["https://www.googleapis.com/auth/cloud-platform"]
+                )
             self._client = Client(project=self.project_id, credentials=self.credentials)
         return self._client
 
@@ -182,6 +195,15 @@ class GoogleCloudStorage(BaseStorage):
         zbuf.seek(0)
         return zbuf
 
+    def save(self, name, content, max_length=None):
+        try:
+            return super().save(name, content, max_length=max_length)
+        except PreconditionFailed:
+            if self.file_overwrite:
+                raise
+            # Lost a race for this name. Retry, and get_available_name() picks another.
+            return super().save(name, content, max_length=max_length)
+
     def _save(self, name, content):
         cleaned_name = clean_name(name)
         name = self._normalize_name(cleaned_name)
@@ -198,6 +220,9 @@ class GoogleCloudStorage(BaseStorage):
         upload_params[CONTENT_TYPE] = blob_params.pop(
             CONTENT_TYPE, file_object.mime_type
         )
+        if not self.file_overwrite:
+            # Only save the object if no live object of that name exists.
+            upload_params["if_generation_match"] = 0
 
         if (
             self.gzip
@@ -241,9 +266,6 @@ class GoogleCloudStorage(BaseStorage):
                 return True
             except NotFound:
                 return False
-
-        if self.file_overwrite:
-            return False
 
         name = self._normalize_name(clean_name(name))
         return bool(self.bucket.get_blob(name))
@@ -330,8 +352,40 @@ class GoogleCloudStorage(BaseStorage):
             }
             params = parameters or {}
 
+            if self.iam_sign_blob:
+                service_account_email, access_token = self._get_iam_sign_blob_params()
+                default_params["service_account_email"] = service_account_email
+                default_params["access_token"] = access_token
+
             for key, value in default_params.items():
                 if value and key not in params:
                     params[key] = value
 
             return blob.generate_signed_url(**params)
+
+    def get_available_name(self, name, max_length=None):
+        name = clean_name(name)
+        if self.file_overwrite:
+            return get_available_overwrite_name(name, max_length)
+        return super().get_available_name(name, max_length)
+
+    def _get_iam_sign_blob_params(self):
+        if self.credentials.token_state != TokenState.FRESH:
+            self.credentials.refresh(requests.Request())
+
+        try:
+            service_account_email = self.credentials.service_account_email
+        except AttributeError:
+            service_account_email = None
+
+        # sa_email has final say of service_account used to sign url if provided
+        if self.sa_email:
+            service_account_email = self.sa_email
+
+        if not service_account_email:
+            raise AttributeError(
+                "Sign Blob API requires service_account_email to be available "
+                "through ADC or setting `sa_email`"
+            )
+
+        return service_account_email, self.credentials.token
