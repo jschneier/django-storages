@@ -1,3 +1,4 @@
+import io
 import os
 import pathlib
 import posixpath
@@ -165,8 +166,23 @@ class ReadBytesWrapper(FileProxyMixin):
             If not provided will default to file.encoding, of if that's not available,
             to utf-8.
         """
-        self.file = file
+        self._source = file
         self._encoding = encoding or getattr(file, "encoding", None) or "utf-8"
+
+        # A zero-length read never consumes anything, so this is a safe way to
+        # tell whether `file` already produces bytes. If it does, delegate
+        # straight to it to keep the original object's streaming behavior
+        # (important for large uploads). Otherwise it produces str, so seek()
+        # and tell() on `file` would report character offsets rather than
+        # byte offsets once encoded: read it fully up front and encode it, so
+        # read()/seek()/tell() all agree on the same byte positions.
+        if isinstance(file.read(0), bytes):
+            self.file = file
+        else:
+            content = file.read()
+            if not isinstance(content, bytes):
+                content = content.encode(self._encoding)
+            self.file = io.BytesIO(content)
 
     def read(self, *args, **kwargs):
         content = self.file.read(*args, **kwargs)
@@ -177,6 +193,8 @@ class ReadBytesWrapper(FileProxyMixin):
 
     def close(self):
         self.file.close()
+        if self.file is not self._source:
+            self._source.close()
 
     def readable(self):
         return True
