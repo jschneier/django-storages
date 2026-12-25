@@ -1228,6 +1228,16 @@ class S3StorageTestsWithMoto(TestCase):
             file.close()
         self.assertEqual(content_lines, [b"line1\n", b"line2\r\n", b"more\r", b"text"])
 
+    def test_reopening_change_modes(self):
+        name = "test_reopening_change_modes.txt"
+        self.storage.save(name, io.BytesIO(b"line1\nline2\n"))
+
+        with self.storage.open(name, "r") as file:
+            self.assertEqual(file.read(), "line1\nline2\n")
+
+        with file.open("rb"):
+            self.assertEqual(file.read(), b"line1\nline2\n")
+
 
 class TestBackwardsNames(TestCase):
     def test_importing(self):

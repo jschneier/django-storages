@@ -150,7 +150,9 @@ class S3File(CompressedFileMixin, File):
         if self._file is not None and not self.closed:
             self.seek(0)  # Mirror Django's behavior
         elif mode and mode != self._mode:
-            raise ValueError("Cannot reopen file with a new mode.")
+            if not self.closed:
+                raise ValueError("Cannot change mode with an open file.")
+            self._mode = mode
 
         # Accessing the file will functionally re-open it
         self.file  # noqa: B018

@@ -41,9 +41,11 @@ S3
 
 - Fix text mode files with non-ASCII characters being cut short or rejected on upload (`#1598`_)
 - Fix uploaded files being kept in memory after they are saved (`#1565`_)
+- Fix reopening a closed file with another mode (`#1475`_)
 
 .. _#1598: https://github.com/jschneier/django-storages/pull/1598
 .. _#1565: https://github.com/jschneier/django-storages/pull/1565
+.. _#1475: https://github.com/jschneier/django-storages/pull/1475
 
 1.14.6 (2025-04-01)
 *******************
