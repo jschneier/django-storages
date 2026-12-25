@@ -151,7 +151,9 @@ class S3File(CompressedFileMixin, File):
         if self._file is not None and not self.closed:
             self.seek(0)  # Mirror Django's behavior
         elif mode and mode != self._mode:
-            raise ValueError("Cannot reopen file with a new mode.")
+            if not self.closed:
+                raise ValueError("Cannot change mode with an open file.")
+            self._mode = mode
 
         # Accessing the file will functionally re-open it
         self.file  # noqa: B018
@@ -187,7 +189,7 @@ class S3File(CompressedFileMixin, File):
                 elif "b" not in self._mode:
                     if hasattr(self._file, "readable"):
                         # For versions > Python 3.10 compatibility
-                        # See SpooledTemporaryFile changes in 3.11 (https://docs.python.org/3/library/tempfile.html) # noqa: E501
+                        # See SpooledTemporaryFile changes in 3.11 (https://docs.python.org/3/library/tempfile.html)
                         # Now fully implements the io.BufferedIOBase and io.TextIOBase abstract base classes allowing the file # noqa: E501
                         # to be readable in the mode that it was specified (without accessing the underlying _file object). # noqa: E501
                         # In this case, we need to wrap the file in a TextIOWrapper to ensure that the file is read as a text file. # noqa: E501
@@ -569,12 +571,13 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         obj = self.bucket.Object(name)
 
         # Workaround file being closed errantly see: https://github.com/boto/s3transfer/issues/80
-        original_close = content.close
+        # Restore close() with `del`: assigning the original back would make `content`
+        # reference itself, which keeps the whole file in memory after the upload.
         content.close = lambda: None
         try:
             obj.upload_fileobj(content, ExtraArgs=params, Config=self.transfer_config)
         finally:
-            content.close = original_close
+            del content.close
         return cleaned_name
 
     def delete(self, name):

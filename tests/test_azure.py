@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 from datetime import timedelta
 from unittest import mock
 
@@ -155,9 +155,7 @@ class AzureStorageTest(TestCase):
         self.storage._client.get_blob_client.return_value = blob_mock
         self.storage.account_name = self.account_name
 
-        fixed_time = make_aware(
-            datetime.datetime(2016, 11, 6, 4), datetime.timezone.utc
-        )
+        fixed_time = make_aware(dt.datetime(2016, 11, 6, 4), dt.timezone.utc)
 
         with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
             # Implicit read permission
@@ -215,9 +213,7 @@ class AzureStorageTest(TestCase):
         self.storage._service_client = service_client
         self.storage.token_credential = "token_credential"
 
-        fixed_time = make_aware(
-            datetime.datetime(2016, 11, 6, 4), datetime.timezone.utc
-        )
+        fixed_time = make_aware(dt.datetime(2016, 11, 6, 4), dt.timezone.utc)
         with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
             d_mocked.utcnow.return_value = fixed_time
             service_client.get_user_delegation_key.return_value = "user delegation key"
@@ -234,6 +230,22 @@ class AzureStorageTest(TestCase):
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
             )
+
+    def test_user_delegation_key_allows_for_clock_differences(self):
+        # Azure rejects keys that last over 7 days, going by its own clock.
+        self.storage._service_client = mock.MagicMock()
+        self.storage.token_credential = "token_credential"
+        now = dt.datetime(2016, 11, 6, 4)
+
+        with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
+            d_mocked.utcnow.return_value = now
+            self.storage.get_user_delegation_key(now + timedelta(seconds=100))
+
+        get_key = self.storage._service_client.get_user_delegation_key
+        self.assertLess(
+            get_key.call_args.kwargs["key_expiry_time"], now + timedelta(days=7)
+        )
+        self.assertLess(get_key.call_args.kwargs["key_start_time"], now)
 
     def test_container_client_default_params(self):
         storage = azure_storage.AzureStorage()
@@ -292,6 +304,18 @@ class AzureStorageTest(TestCase):
             bsc_mocked.assert_called_once_with(
                 "https://test.blob.core.windows.net", credential="foo_cred"
             )
+
+    def test_container_client_params_token_credential_and_super_custom_url(self):
+        storage = azure_storage.AzureStorage()
+        storage.token_credential = "foo_cred"
+        storage.client_options = {"account_url": "https://bar.com"}
+        with mock.patch(
+            "storages.backends.azure_storage.BlobServiceClient", autospec=True
+        ) as bsc_mocked:
+            client_mock = mock.MagicMock()
+            bsc_mocked.return_value.get_container_client.return_value = client_mock
+            self.assertEqual(storage.client, client_mock)
+            bsc_mocked.assert_called_once_with("https://bar.com", credential="foo_cred")
 
     def test_connection_string_can_have_missing(self):
         storage = azure_storage.AzureStorage(
