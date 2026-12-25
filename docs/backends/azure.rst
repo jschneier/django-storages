@@ -196,6 +196,15 @@ Settings
   Additionally, this setting can be used to configure the client retry settings. To see how follow the
   `Python retry docs <https://learn.microsoft.com/en-us/azure/storage/blobs/storage-retry-policy-python>`__.
 
+  To find your requests in Azure's logs, send your own ID with each one. It's logged as ``ClientRequestId``::
+
+    def add_request_id(request):
+        request_id = get_request_id()  # Your own function
+        if request_id:
+            request.http_request.headers["x-ms-client-request-id"] = request_id
+
+    AZURE_CLIENT_OPTIONS = {"raw_request_hook": add_request_id}
+
 ``api_version`` or ``AZURE_API_VERSION``
 
   Default: ``None``
