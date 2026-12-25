@@ -328,6 +328,7 @@ class AzureStorageTest(TestCase):
         storage = azure_storage.AzureStorage()
         storage.account_name = self.account_name
         storage.connection_string = "foo_conn"
+        storage.client_options = {"retry_total": 5}
         with mock.patch(
             "storages.backends.azure_storage.BlobServiceClient.from_connection_string",
             spec=azure_storage.BlobServiceClient.from_connection_string,
@@ -335,7 +336,7 @@ class AzureStorageTest(TestCase):
             client_mock = mock.MagicMock()
             bsc_mocked.return_value.get_container_client.return_value = client_mock
             self.assertEqual(storage.client, client_mock)
-            bsc_mocked.assert_called_once_with("foo_conn")
+            bsc_mocked.assert_called_once_with("foo_conn", retry_total=5)
 
     # From boto3
 
