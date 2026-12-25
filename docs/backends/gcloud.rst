@@ -94,7 +94,25 @@ If the above method is not sufficient for your needs you can still use the servi
 #. Ensure the key is mounted/available to your running app.
 #. Set an environment variable of ``GOOGLE_APPLICATION_CREDENTIALS`` to the path of the JSON file.
 
-Alternatively, you can set ``credentials`` or ``GS_CREDENTIALS`` to the path of the JSON file.
+Alternatively, you can load the JSON file yourself and set ``credentials`` or ``GS_CREDENTIALS`` to the resulting
+credentials object, see the example for that setting below. The path of the file is not accepted.
+
+URL Parameters
+**************
+
+``GoogleCloudStorage.url()`` accepts ``parameters`` to change a single signed URL. They are passed to Google's
+`generate_signed_url`_. For example, to let a browser upload a file straight to the bucket::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url(
+        "videos/clip.mp4",
+        parameters={"method": "PUT", "content_type": "video/mp4"},
+    )
+
+The upload must then be a ``PUT`` request with the same ``Content-Type``. The parameters have no effect on public URLs.
+
+.. _generate_signed_url: https://cloud.google.com/python/docs/reference/storage/latest/google.cloud.storage.blob.Blob#google_cloud_storage_blob_Blob_generate_signed_url
 
 Settings
 ~~~~~~~~
@@ -210,6 +228,7 @@ Settings
     content_encoding
     content_language
     content_type
+    kms_key_name
     metadata
     storage_class
 
