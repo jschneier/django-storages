@@ -13,6 +13,7 @@ from django.utils.timezone import make_naive
 from dropbox.files import FileMetadata
 from dropbox.files import FolderMetadata
 from dropbox.files import GetTemporaryLinkResult
+from dropbox.files import ListFolderResult
 from requests.models import Response
 
 from storages.backends import dropbox
@@ -33,14 +34,16 @@ FILE_METADATA_MOCK.content_hash = (
 FOLDER_METADATA_MOCK = mock.MagicMock(spec=FolderMetadata)
 FOLDER_METADATA_MOCK.name = "bar"
 
-FILES_MOCK = mock.MagicMock(spec=FolderMetadata)
+FILES_MOCK = mock.MagicMock(spec=ListFolderResult)
 FILES_MOCK.entries = [FILE_METADATA_MOCK, FOLDER_METADATA_MOCK]
+FILES_MOCK.has_more = False
 
 FILE_MEDIA_MOCK = mock.MagicMock(spec=GetTemporaryLinkResult)
 FILE_MEDIA_MOCK.link = "https://dl.dropboxusercontent.com/1/view/foo"
 
-FILES_EMPTY_MOCK = mock.MagicMock(spec=FolderMetadata)
+FILES_EMPTY_MOCK = mock.MagicMock(spec=ListFolderResult)
 FILES_EMPTY_MOCK.entries = []
+FILES_EMPTY_MOCK.has_more = False
 
 RESPONSE_200_MOCK = mock.MagicMock(spec=Response)
 RESPONSE_200_MOCK.status_code = 200
@@ -112,6 +115,22 @@ class DropboxTest(TestCase):
         self.assertGreater(len(files), 0)
         self.assertEqual(dirs[0], "bar")
         self.assertEqual(files[0], "foo.txt")
+
+    @mock.patch("dropbox.Dropbox.files_list_folder_continue")
+    @mock.patch("dropbox.Dropbox.files_list_folder")
+    def test_listdir_returns_every_page(self, list_folder, list_folder_continue):
+        list_folder.return_value = ListFolderResult(
+            entries=[FileMetadata(name="1.txt")], cursor="page 2", has_more=True
+        )
+        list_folder_continue.return_value = ListFolderResult(
+            entries=[FileMetadata(name="2.txt"), FolderMetadata(name="dir")],
+            cursor="end",
+            has_more=False,
+        )
+        dirs, files = self.storage.listdir("")
+        self.assertEqual(dirs, ["dir"])
+        self.assertEqual(files, ["1.txt", "2.txt"])
+        list_folder_continue.assert_called_once_with("page 2")
 
     @mock.patch("dropbox.Dropbox.files_get_metadata", return_value=FILE_METADATA_MOCK)
     def test_size(self, *args):
