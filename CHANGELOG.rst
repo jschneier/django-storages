@@ -17,7 +17,7 @@ General
 S3
 --
 
-- Fix uploads of text with non-ASCII characters being cut short or rejected (`#1598`_)
+- Fix text mode files with non-ASCII characters being cut short or rejected on upload (`#1598`_)
 
 .. _#1598: https://github.com/jschneier/django-storages/pull/1598
 
