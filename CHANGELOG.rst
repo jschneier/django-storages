@@ -35,6 +35,14 @@ Azure
 .. _#1513: https://github.com/jschneier/django-storages/pull/1513
 .. _#1539: https://github.com/jschneier/django-storages/pull/1539
 
+FTP
+---
+
+- Fix ``listdir()`` and ``size()`` failing on names with spaces (`#602`_, `#1577`_)
+
+.. _#602: https://github.com/jschneier/django-storages/issues/602
+.. _#1577: https://github.com/jschneier/django-storages/pull/1577
+
 Google Cloud
 ------------
 

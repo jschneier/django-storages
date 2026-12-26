@@ -29,9 +29,11 @@ from django.utils.deconstruct import deconstructible
 from storages.base import BaseStorage
 from storages.utils import setting
 
+# Find the size and date, then take the rest as the name, since names can have spaces.
+# So can the owner and group, e.g. "domain users", and some servers leave those out.
 UNIX_LIST_PATTERN = re.compile(
-    r"^(?P<type>[d-])\S*\s+\d+\s+\S+\s+(?:\S+\s+)?"
-    r"(?P<size>\d+)\s+\S+\s+\d+\s+\S+\s(?P<name>.+)$"
+    r"^(?P<type>[d-])\S*\s+(?:\d+\s+)?\S.*?\s(?P<size>\d+)"
+    r"\s+[^\W\d]\S*\s+\d{1,2}\s+(?:\d{4}|\d{1,2}:\d{2})\s(?P<name>.+)$"
 )
 
 
@@ -182,8 +184,6 @@ class FTPStorage(BaseStorage):
             dirs = {}
             files = {}
             for line in lines:
-                # UNIX listings may omit the group; the filename is the
-                # remainder after the date, not the last whitespace token.
                 match = UNIX_LIST_PATTERN.match(line)
                 if match is None:
                     continue
