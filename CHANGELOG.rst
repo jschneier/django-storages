@@ -35,6 +35,13 @@ Azure
 .. _#1513: https://github.com/jschneier/django-storages/pull/1513
 .. _#1539: https://github.com/jschneier/django-storages/pull/1539
 
+Dropbox
+-------
+
+- Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1233`_)
+
+.. _#1233: https://github.com/jschneier/django-storages/issues/1233
+
 FTP
 ---
 
