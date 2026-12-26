@@ -1142,6 +1142,13 @@ class S3StorageTestsWithMoto(TestCase):
             self.bucket.Object("bytes_file.txt").get()["Body"].read(),
         )
 
+    def test_url_querystring_auth(self):
+        self.assertIn("Signature=", self.storage.url("a.txt"))
+        self.assertNotIn("?", self.storage.url("a.txt", querystring_auth=False))
+
+        self.storage.querystring_auth = False
+        self.assertIn("Signature=", self.storage.url("a.txt", querystring_auth=True))
+
     def test_save_string_file(self):
         self.storage.save("string_file.txt", File(io.StringIO("foo2")))
 

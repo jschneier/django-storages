@@ -343,6 +343,10 @@ The possible parameters are those of `get_object`_. S3 only accepts the ones sta
 If ``custom_domain`` is set the parameters are added to the URL as they are, so use the names S3 expects in a URL,
 such as ``response-content-disposition``. CloudFront also has to be configured to forward them to S3.
 
+If a bucket has both public and private files, use ``querystring_auth`` to choose whether a single URL is signed::
+
+    default_storage.url("logo.png", querystring_auth=False)
+
 .. _get_object: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/get_object.html
 
 Upload URLs
