@@ -108,6 +108,9 @@ class SFTPStorage(ClosingContextManager, BaseStorage):
     def _mkdir(self, path):
         """Create directory, recursing up to create parent dirs if
         necessary."""
+        # Stop at the session's starting directory (empty path).
+        if not path:
+            return
         parent = posixpath.dirname(path)
         if not self._path_exists(parent):
             self._mkdir(parent)

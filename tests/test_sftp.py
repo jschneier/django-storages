@@ -3,6 +3,7 @@ import os
 import socket
 import stat
 from unittest.mock import MagicMock
+from unittest.mock import call
 from unittest.mock import patch
 
 import paramiko
@@ -78,6 +79,14 @@ class SFTPStorageTest(TestCase):
         self.storage._mkdir("bar/foo")
         self.assertEqual(mock_sftp.mkdir.call_args_list[0][0], ("bar",))
         self.assertEqual(mock_sftp.mkdir.call_args_list[1][0], ("bar/foo",))
+
+    @patch(
+        "storages.backends.sftpstorage.SFTPStorage.sftp",
+        **{"stat.side_effect": FileNotFoundError()},
+    )
+    def test_mkdir_no_existing_parent(self, mock_sftp):
+        self.storage._mkdir("bar/foo")
+        self.assertEqual(mock_sftp.mkdir.call_args_list, [call("bar"), call("bar/foo")])
 
     @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
     def test_save(self, mock_sftp):

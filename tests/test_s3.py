@@ -1,9 +1,11 @@
 import datetime as dt
+import gc
 import gzip
 import io
 import os
 import pickle
 import threading
+import weakref
 from textwrap import dedent
 from unittest import mock
 from unittest import skipIf
@@ -148,6 +150,37 @@ class S3StorageTests(TestCase):
             },
             Config=self.storage.transfer_config,
         )
+
+    def test_storage_save_does_not_retain_content(self):
+        """
+        Test that the uploaded file is freed without waiting for the garbage collector
+        """
+        if gc.isenabled():
+            self.addCleanup(gc.enable)
+        gc.disable()
+        self.addCleanup(gc.collect)
+
+        for gzip_enabled, name in ((False, "test.txt"), (True, "test.css")):
+            with self.subTest(gzip=gzip_enabled):
+                storage = s3.S3Storage(gzip=gzip_enabled)
+                storage._connections.connection = mock.MagicMock()
+                storage._unsigned_connections.connection = mock.MagicMock()
+
+                wrapper = None
+
+                def upload_fileobj(fileobj, **kwargs):
+                    nonlocal wrapper
+                    wrapper = weakref.ref(fileobj)
+                    fileobj.read()
+
+                # A plain function rather than a mock: a mock would keep the
+                # wrapper alive through call_args.
+                storage.bucket.Object.return_value.upload_fileobj = upload_fileobj
+
+                storage.save(name, ContentFile("new content"))
+
+                self.assertIsNotNone(wrapper)
+                self.assertIsNone(wrapper(), "the upload wrapper was retained")
 
     def test_storage_save_with_default_acl(self):
         """
@@ -767,6 +800,13 @@ class S3StorageTests(TestCase):
             mock_datetime.utcnow.return_value = dt.datetime.utcfromtimestamp(0)
             self.assertEqual(self.storage.url(filename), signed_url)
 
+    def test_custom_domain_url_is_encoded(self):
+        self.storage.custom_domain = "mock.cloudfront.net"
+        self.assertEqual(
+            self.storage.url("a/dan's file (1).txt"),
+            "https://mock.cloudfront.net/a/dan%27s%20file%20%281%29.txt",
+        )
+
     def test_generated_url_is_encoded(self):
         self.storage.custom_domain = "mock.cloudfront.net"
         filename = "whacky & filename.mp4"
@@ -1027,6 +1067,12 @@ class S3FileTests(TestCase):
         self.storage = s3.S3Storage()
         self.storage._connections.connection = mock.MagicMock()
 
+    def test_gzipped_file_has_no_fileno(self):
+        self.storage.gzip = True
+        f = s3.S3File("test", "rb", self.storage)
+        f.obj.content_encoding = "gzip"
+        self.assertFalse(hasattr(f, "fileno"))
+
     def test_loading_ssec(self):
         params = {"SSECustomerKey": "xyz", "CacheControl": "never"}
         self.storage.get_object_parameters = lambda name: params
@@ -1194,6 +1240,16 @@ class S3StorageTestsWithMoto(TestCase):
             content_lines = file.readlines()
             file.close()
         self.assertEqual(content_lines, [b"line1\n", b"line2\r\n", b"more\r", b"text"])
+
+    def test_reopening_change_modes(self):
+        name = "test_reopening_change_modes.txt"
+        self.storage.save(name, io.BytesIO(b"line1\nline2\n"))
+
+        with self.storage.open(name, "r") as file:
+            self.assertEqual(file.read(), "line1\nline2\n")
+
+        with file.open("rb"):
+            self.assertEqual(file.read(), b"line1\nline2\n")
 
 
 class TestBackwardsNames(TestCase):

@@ -14,6 +14,81 @@ General
 .. _#1545: https://github.com/jschneier/django-storages/pull/1545
 .. _#1572: https://github.com/jschneier/django-storages/pull/1572
 
+Azure
+-----
+
+- Fix a regression in 1.14.4 where ``listdir()`` returned the full paths of all files, including those in subfolders
+  and outside of ``location``. It returns the names of the files and folders directly inside the path again, like the
+  other backends. Use ``list_all()`` to get every file. ``collectstatic --clear`` now only clears the top-level
+  folder (`#1431`_, `#1542`_, `#1543`_)
+- Fix ``client_options`` being ignored when ``connection_string`` is set
+- Fix opening a missing file raising Azure's ``ResourceNotFoundError`` instead of ``FileNotFoundError``, which made the
+  first ``collectstatic`` with a manifest storage fail (`#630`_, `#1358`_)
+- Fix signed URLs with a user delegation key failing when the server's clock is ahead of Azure's (`#1513`_)
+- Fix setting ``account_url`` in ``client_options`` raising an error (`#1539`_)
+
+.. _#1431: https://github.com/jschneier/django-storages/issues/1431
+.. _#1542: https://github.com/jschneier/django-storages/issues/1542
+.. _#1543: https://github.com/jschneier/django-storages/issues/1543
+.. _#630: https://github.com/jschneier/django-storages/issues/630
+.. _#1358: https://github.com/jschneier/django-storages/pull/1358
+.. _#1513: https://github.com/jschneier/django-storages/pull/1513
+.. _#1539: https://github.com/jschneier/django-storages/pull/1539
+
+Dropbox
+-------
+
+- Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1233`_)
+
+.. _#1233: https://github.com/jschneier/django-storages/issues/1233
+
+FTP
+---
+
+- Fix ``listdir()`` and ``size()`` failing on names with spaces (`#602`_, `#1577`_)
+- Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1559`_)
+
+.. _#602: https://github.com/jschneier/django-storages/issues/602
+.. _#1559: https://github.com/jschneier/django-storages/pull/1559
+.. _#1577: https://github.com/jschneier/django-storages/pull/1577
+
+Google Cloud
+------------
+
+- Fix concurrent uploads overwriting each other when ``file_overwrite`` is ``False`` (`#1574`_)
+- Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper``
+
+.. _#1574: https://github.com/jschneier/django-storages/pull/1574
+
+Libcloud
+--------
+
+- **Deprecated**: This backend will be removed in a future version, please use the S3, Google Cloud or Azure backend instead
+
+S3
+--
+
+- Fix text mode files with non-ASCII characters being cut short or rejected on upload (`#1598`_)
+- Fix uploaded files being kept in memory after they are saved (`#1565`_)
+- Fix reopening a closed file with another mode (`#1475`_)
+- Fix gzipped files being corrupted when served with ``FileResponse`` (`#1579`_)
+- Fix ``'``, ``(``, ``)``, ``!`` and ``*`` not being encoded in URLs when ``custom_domain`` is set (`#600`_)
+
+.. _#600: https://github.com/jschneier/django-storages/issues/600
+.. _#1598: https://github.com/jschneier/django-storages/pull/1598
+.. _#1565: https://github.com/jschneier/django-storages/pull/1565
+.. _#1475: https://github.com/jschneier/django-storages/pull/1475
+.. _#1579: https://github.com/jschneier/django-storages/pull/1579
+
+SFTP
+----
+
+- Fix saving raising ``RecursionError`` when ``root_path`` is not set, or is a relative path that does not exist yet
+  (`#1583`_)
+
+.. _#1583: https://github.com/jschneier/django-storages/pull/1583
+
+
 1.14.6 (2025-04-01)
 *******************
 

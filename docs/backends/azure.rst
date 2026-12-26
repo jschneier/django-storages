@@ -191,9 +191,19 @@ Settings
 
   A dict of kwarg options to send to the ``BlobServiceClient``. A partial list of options can be found
   `in the client docs <https://learn.microsoft.com/en-us/python/api/azure-storage-blob/azure.storage.blob.blobserviceclient?view=azure-python#keyword-only-parameters>`__.
+  Set ``account_url`` here if your storage account has a non-standard address.
 
   Additionally, this setting can be used to configure the client retry settings. To see how follow the
   `Python retry docs <https://learn.microsoft.com/en-us/azure/storage/blobs/storage-retry-policy-python>`__.
+
+  To find your requests in Azure's logs, send your own ID with each one. It's logged as ``ClientRequestId``::
+
+    def add_request_id(request):
+        request_id = get_request_id()  # Your own function
+        if request_id:
+            request.http_request.headers["x-ms-client-request-id"] = request_id
+
+    AZURE_CLIENT_OPTIONS = {"raw_request_hook": add_request_id}
 
 ``api_version`` or ``AZURE_API_VERSION``
 

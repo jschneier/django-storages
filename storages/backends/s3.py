@@ -4,17 +4,17 @@ import os
 import posixpath
 import tempfile
 import threading
+import urllib.parse
 import warnings
 from datetime import datetime
 from datetime import timedelta
-from urllib.parse import urlencode
+from gzip import GzipFile
 
 from django.contrib.staticfiles.storage import ManifestFilesMixin
 from django.core.exceptions import ImproperlyConfigured
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.base import File
 from django.utils.deconstruct import deconstructible
-from django.utils.encoding import filepath_to_uri
 from django.utils.timezone import make_naive
 
 from storages.base import BaseStorage
@@ -150,7 +150,9 @@ class S3File(CompressedFileMixin, File):
         if self._file is not None and not self.closed:
             self.seek(0)  # Mirror Django's behavior
         elif mode and mode != self._mode:
-            raise ValueError("Cannot reopen file with a new mode.")
+            if not self.closed:
+                raise ValueError("Cannot change mode with an open file.")
+            self._mode = mode
 
         # Accessing the file will functionally re-open it
         self.file  # noqa: B018
@@ -203,6 +205,14 @@ class S3File(CompressedFileMixin, File):
         self._file = value
 
     file = property(_get_file, _set_file)
+
+    @property
+    def fileno(self):
+        if isinstance(self.file, GzipFile):
+            # Web servers send a fileno's data directly, expecting it to match read().
+            # A compressed file does not, so hide its fileno to force read() instead.
+            raise AttributeError("fileno is not available for gzipped files.")
+        return self.file.fileno
 
     def read(self, *args, **kwargs):
         if "r" not in self._mode:
@@ -559,12 +569,13 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         obj = self.bucket.Object(name)
 
         # Workaround file being closed errantly see: https://github.com/boto/s3transfer/issues/80
-        original_close = content.close
+        # Restore close() with `del`: assigning the original back would make `content`
+        # reference itself, which keeps the whole file in memory after the upload.
         content.close = lambda: None
         try:
             obj.upload_fileobj(content, ExtraArgs=params, Config=self.transfer_config)
         finally:
-            content.close = original_close
+            del content.close
         return cleaned_name
 
     def delete(self, name):
@@ -676,8 +687,8 @@ class S3Storage(CompressStorageMixin, BaseStorage):
             url = "{}//{}/{}{}".format(
                 self.url_protocol,
                 self.custom_domain,
-                filepath_to_uri(name),
-                "?{}".format(urlencode(params)) if params else "",
+                urllib.parse.quote(name),
+                "?{}".format(urllib.parse.urlencode(params)) if params else "",
             )
 
             if self.querystring_auth and self.cloudfront_signer:

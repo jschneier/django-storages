@@ -63,6 +63,8 @@ Contributing
    <https://github.com/jschneier/django-storages>`_ to start making changes.
 #. Add a test case to show that the bug is fixed or the feature is implemented
    correctly.
+#. Run the tests with `tox <https://tox.wiki/>`_. To use a single version, run e.g.
+   ``tox -e py3.14-django6.1``.
 #. Bug me until I can merge your pull request.
 
 Please don't update the library version in CHANGELOG.rst or ``storages/__init__.py``, the maintainer will do that on release.
