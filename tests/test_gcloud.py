@@ -486,6 +486,12 @@ class GCloudStorageTests(GCloudTestCase):
         with self.assertRaises(ImproperlyConfigured, msg=msg):
             gcloud.GoogleCloudStorage(location="/")
 
+    def test_client_options(self):
+        options = {"universe_domain": "example.com"}
+        with override_settings(GS_CLIENT_OPTIONS=options):
+            _ = gcloud.GoogleCloudStorage().client
+        self.assertEqual(gcloud.Client.call_args.kwargs["client_options"], options)
+
     def test_override_settings(self):
         with override_settings(GS_LOCATION="foo1"):
             storage = gcloud.GoogleCloudStorage()

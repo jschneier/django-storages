@@ -297,3 +297,10 @@ Settings
   default: ``None``
 
   Override the service account used for generating signed urls using the IAM Sign Blob API. See :ref:`iam-sign-blob-api` for more info.
+
+``client_options`` or ``GS_CLIENT_OPTIONS``
+
+  default: ``{}``
+
+  A ``dict`` of options for Google's storage ``Client``, such as ``api_endpoint`` or ``universe_domain``.
+  The options are listed `in the client options docs <https://googleapis.dev/python/google-api-core/latest/client_options.html>`__.
