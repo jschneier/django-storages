@@ -48,6 +48,20 @@ class CleanNameTests(TestCase):
         path = utils.clean_name("path\\to\\somewhere")
         self.assertEqual(path, "path/to/somewhere")
 
+    def test_clean_name_windows_normalize(self):
+        """Windows separators are normalized like POSIX ones."""
+        self.assertEqual(utils.clean_name("path\\to\\..\\somewhere"), "path/somewhere")
+        self.assertEqual(utils.clean_name("path\\.\\somewhere"), "path/somewhere")
+        self.assertEqual(utils.clean_name("path/to\\..\\somewhere"), "path/somewhere")
+        self.assertEqual(
+            utils.clean_name("path\\\\to\\\\somewhere"), "path/to/somewhere"
+        )
+
+    def test_clean_name_windows_trailing_slash(self):
+        self.assertEqual(
+            utils.clean_name("path\\to\\somewhere\\"), "path/to/somewhere/"
+        )
+
 
 class SafeJoinTest(TestCase):
     def test_normal(self):

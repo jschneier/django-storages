@@ -42,8 +42,11 @@ def clean_name(name):
     if isinstance(name, pathlib.PurePath):
         name = str(name)
 
-    # Normalize Windows style paths
-    clean_name = posixpath.normpath(name).replace("\\", "/")
+    # Normalize Windows style paths. Convert the separators first so that
+    # "." and ".." segments in a Windows path are collapsed by normpath()
+    # just like in a POSIX path.
+    name = name.replace("\\", "/")
+    clean_name = posixpath.normpath(name)
 
     # os.path.normpath() can strip trailing slashes so we implement
     # a workaround here.

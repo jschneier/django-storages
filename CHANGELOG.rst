@@ -9,6 +9,7 @@ General
 
 - Add support for Django 5.2, 6.0 and 6.1 (`#1520`_, `#1545`_, `#1572`_)
 - Add support for Python 3.13 and 3.14 (`#1545`_)
+- Normalize ``.`` and ``..`` segments in Windows-style paths passed to ``clean_name()``, matching POSIX paths
 
 .. _#1520: https://github.com/jschneier/django-storages/pull/1520
 .. _#1545: https://github.com/jschneier/django-storages/pull/1545
