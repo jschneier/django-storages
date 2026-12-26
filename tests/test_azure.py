@@ -174,7 +174,7 @@ class AzureStorageTest(TestCase):
                 user_delegation_key=None,
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
-                start=fixed_time - timedelta(minutes=1),
+                start=fixed_time - timedelta(minutes=5),
             )
             _called_args, called_kwargs = generate_blob_sas_mocked.call_args
             self.assertEqual(str(called_kwargs["permission"]), "r")
@@ -193,10 +193,19 @@ class AzureStorageTest(TestCase):
                 user_delegation_key=None,
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
-                start=fixed_time - timedelta(minutes=1),
+                start=fixed_time - timedelta(minutes=5),
             )
             _called_args, called_kwargs = generate_blob_sas_mocked.call_args
             self.assertEqual(str(called_kwargs["permission"]), "w")
+
+    @mock.patch("storages.backends.azure_storage.generate_blob_sas", return_value="foo")
+    def test_url_own_start_time(self, generate_blob_sas_mocked):
+        start = dt.datetime(2026, 1, 1)
+        blob_mock = mock.MagicMock()
+        blob_mock.url = "https://ret_foo.blob.core.windows.net/test/some%20blob"
+        self.storage._client.get_blob_client.return_value = blob_mock
+        self.storage.url("some blob", 100, parameters={"start": start})
+        self.assertEqual(generate_blob_sas_mocked.call_args.kwargs["start"], start)
 
     def test_url_custom_domain(self):
         self.storage.custom_domain = "foo_domain"
@@ -233,7 +242,7 @@ class AzureStorageTest(TestCase):
                 user_delegation_key="user delegation key",
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
-                start=fixed_time - timedelta(minutes=1),
+                start=fixed_time - timedelta(minutes=5),
             )
 
     def test_user_delegation_key_allows_for_clock_differences(self):

@@ -318,10 +318,11 @@ class AzureStorage(BaseStorage):
         credential = None
         if expire:
             expiry = self._expire_at(expire)
-            # Subtract a small amount of time so the SAS token stays valid even if the
-            # client and server clocks are not perfectly in sync.
-            start = datetime.utcnow() - timedelta(minutes=1)
             user_delegation_key = self.get_user_delegation_key(expiry)
+            # Azure's SAS expiration policies need a start time. Use the past in case
+            # our clock is ahead, but not before the start of the key.
+            start = datetime.utcnow() - timedelta(minutes=5)
+            params = {"start": start, **params}
             sas_token = generate_blob_sas(
                 self.account_name,
                 self.azure_container,
@@ -330,7 +331,6 @@ class AzureStorage(BaseStorage):
                 user_delegation_key=user_delegation_key,
                 permission=permission,
                 expiry=expiry,
-                start=start,
                 **params,
             )
             credential = sas_token
