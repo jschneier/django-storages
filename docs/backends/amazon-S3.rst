@@ -274,6 +274,15 @@ Settings
     Setting this overrides the settings for ``addressing_style``, ``signature_version`` and
     ``proxies``. Include them as arguments to your ``botocore.config.Config`` class if you need them.
 
+``list_objects_v2`` or ``AWS_S3_LIST_OBJECTS_V2``
+
+  Default: ``False``
+
+  Whether ``listdir()`` uses the newer ``ListObjectsV2`` S3 API operation instead of the
+  legacy ``ListObjects`` one. ``ListObjectsV2`` is recommended by AWS and used elsewhere
+  in this library, but it isn't implemented by every S3-compatible provider, so it stays
+  opt-in here to avoid breaking those setups.
+
 .. _AWS Signature Version 4: https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
 .. _S3 region list: https://docs.aws.amazon.com/general/latest/gr/s3.html#s3_region
 .. _list of canned ACLs: https://docs.aws.amazon.com/AmazonS3/latest/dev/acl-overview.html#canned-acl
