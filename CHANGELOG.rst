@@ -26,6 +26,7 @@ Azure
   first ``collectstatic`` with a manifest storage fail (`#630`_, `#1358`_)
 - Fix signed URLs with a user delegation key failing when the server's clock is ahead of Azure's (`#1513`_)
 - Fix setting ``account_url`` in ``client_options`` raising an error (`#1539`_)
+- Fix signed URLs being blocked by Azure's SAS expiration policies by setting a start time (`#1529`_, `#1597`_)
 
 .. _#1431: https://github.com/jschneier/django-storages/issues/1431
 .. _#1542: https://github.com/jschneier/django-storages/issues/1542
@@ -34,6 +35,8 @@ Azure
 .. _#1358: https://github.com/jschneier/django-storages/pull/1358
 .. _#1513: https://github.com/jschneier/django-storages/pull/1513
 .. _#1539: https://github.com/jschneier/django-storages/pull/1539
+.. _#1529: https://github.com/jschneier/django-storages/issues/1529
+.. _#1597: https://github.com/jschneier/django-storages/pull/1597
 
 Dropbox
 -------

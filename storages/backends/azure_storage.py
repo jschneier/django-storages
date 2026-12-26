@@ -319,6 +319,10 @@ class AzureStorage(BaseStorage):
         if expire:
             expiry = self._expire_at(expire)
             user_delegation_key = self.get_user_delegation_key(expiry)
+            # Azure's SAS expiration policies need a start time. Use the past in case
+            # our clock is ahead, but not before the start of the key.
+            start = datetime.utcnow() - timedelta(minutes=5)
+            params = {"start": start, **params}
             sas_token = generate_blob_sas(
                 self.account_name,
                 self.azure_container,
