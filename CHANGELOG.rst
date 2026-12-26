@@ -7,7 +7,59 @@ X.YY.Z (UNRELEASED)
 General
 -------
 
-- Add support for Django 5.2
+- Add support for Django 5.2, 6.0 and 6.1 (`#1520`_, `#1545`_, `#1572`_)
+- Add support for Python 3.13 and 3.14 (`#1545`_)
+
+.. _#1520: https://github.com/jschneier/django-storages/pull/1520
+.. _#1545: https://github.com/jschneier/django-storages/pull/1545
+.. _#1572: https://github.com/jschneier/django-storages/pull/1572
+
+Azure
+-----
+
+- Fix a regression in 1.14.4 where ``listdir()`` returned the full paths of all files, including those in subfolders
+  and outside of ``location``. It returns the names of the files and folders directly inside the path again, like the
+  other backends. Use ``list_all()`` to get every file. ``collectstatic --clear`` now only clears the top-level
+  folder (`#1431`_, `#1542`_, `#1543`_)
+- Fix ``client_options`` being ignored when ``connection_string`` is set
+- Raise ``FileNotFoundError`` when opening a missing file, instead of Azure's ``ResourceNotFoundError``. This fixes the
+  first ``collectstatic`` with a manifest storage (`#630`_, `#1358`_)
+- Fix signed URLs with a user delegation key failing when the server's clock is ahead of Azure's (`#1513`_)
+- Fix setting ``account_url`` in ``client_options`` raising an error (`#1539`_)
+
+.. _#1431: https://github.com/jschneier/django-storages/issues/1431
+.. _#1542: https://github.com/jschneier/django-storages/issues/1542
+.. _#1543: https://github.com/jschneier/django-storages/issues/1543
+.. _#630: https://github.com/jschneier/django-storages/issues/630
+.. _#1358: https://github.com/jschneier/django-storages/pull/1358
+.. _#1513: https://github.com/jschneier/django-storages/pull/1513
+.. _#1539: https://github.com/jschneier/django-storages/pull/1539
+
+Google Cloud
+------------
+
+- Fix concurrent uploads overwriting each other when ``file_overwrite`` is ``False`` (`#1574`_)
+- Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper``
+
+.. _#1574: https://github.com/jschneier/django-storages/pull/1574
+
+Libcloud
+--------
+
+- **Deprecated**: This backend will be removed in a future version, please use the S3, Google Cloud or Azure backend instead
+
+S3
+--
+
+- Fix text mode files with non-ASCII characters being cut short or rejected on upload (`#1598`_)
+- Fix uploaded files being kept in memory after they are saved (`#1565`_)
+- Fix reopening a closed file with another mode (`#1475`_)
+- Fix gzipped files being corrupted when served with ``FileResponse`` (`#1579`_)
+
+.. _#1598: https://github.com/jschneier/django-storages/pull/1598
+.. _#1565: https://github.com/jschneier/django-storages/pull/1565
+.. _#1475: https://github.com/jschneier/django-storages/pull/1475
+.. _#1579: https://github.com/jschneier/django-storages/pull/1579
 
 1.14.6 (2025-04-01)
 *******************
