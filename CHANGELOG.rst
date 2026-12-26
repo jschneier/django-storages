@@ -22,12 +22,16 @@ Azure
   other backends. Use ``list_all()`` to get every file. ``collectstatic --clear`` now only clears the top-level
   folder (`#1431`_, `#1542`_, `#1543`_)
 - Fix ``client_options`` being ignored when ``connection_string`` is set
+- Raise ``FileNotFoundError`` when opening a missing file, instead of Azure's ``ResourceNotFoundError``. This fixes the
+  first ``collectstatic`` with a manifest storage (`#630`_, `#1358`_)
 - Fix signed URLs with a user delegation key failing when the server's clock is ahead of Azure's (`#1513`_)
 - Fix setting ``account_url`` in ``client_options`` raising an error (`#1539`_)
 
 .. _#1431: https://github.com/jschneier/django-storages/issues/1431
 .. _#1542: https://github.com/jschneier/django-storages/issues/1542
 .. _#1543: https://github.com/jschneier/django-storages/issues/1543
+.. _#630: https://github.com/jschneier/django-storages/issues/630
+.. _#1358: https://github.com/jschneier/django-storages/pull/1358
 .. _#1513: https://github.com/jschneier/django-storages/pull/1513
 .. _#1539: https://github.com/jschneier/django-storages/pull/1539
 
