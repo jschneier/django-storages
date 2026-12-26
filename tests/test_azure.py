@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import django
+from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import BlobProperties
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.base import ContentFile
@@ -381,6 +382,11 @@ class AzureStorageTest(TestCase):
             timeout=20,
             overwrite=True,
         )
+
+    def test_storage_open_missing_file(self):
+        self.storage._client.download_blob.side_effect = ResourceNotFoundError()
+        with self.assertRaises(FileNotFoundError):
+            self.storage.open("missing.txt")
 
     def test_storage_exists(self):
         blob_name = "blob"
