@@ -1,6 +1,11 @@
 Apache Libcloud
 ===============
 
+.. warning::
+
+   This backend is deprecated and will be removed in a future version. Use the
+   :doc:`S3 <amazon-S3>`, :doc:`Google Cloud <gcloud>` or :doc:`Azure <azure>` backend instead.
+
 `Apache Libcloud`_ is an API wrapper around a range of cloud storage providers.
 It aims to provide a consistent API for dealing with cloud storage (and, more
 broadly, the many other services provided by cloud providers, such as device

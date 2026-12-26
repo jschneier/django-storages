@@ -25,6 +25,22 @@ Use pip to install from PyPI::
 
 Each storage backend has its own unique settings you will need to add to your settings.py file. Read the documentation for your storage engine(s) of choice to determine what you need to add.
 
+Using another storage on a model field
+**************************************
+
+Model fields use your ``default`` storage, which needs no extra steps. To use another one, pass a function that returns it, not the storage itself. Otherwise Django writes its ``OPTIONS``, including any keys or passwords, into your migration files::
+
+    from django.core.files.storage import storages
+    from django.db import models
+
+    def private_storage():
+        return storages["private"]
+
+    class Document(models.Model):
+        file = models.FileField(storage=private_storage)
+
+If a key is already in a migration, replace it with a new one.
+
 Contributing
 ************
 

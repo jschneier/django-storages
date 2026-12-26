@@ -190,6 +190,18 @@ class FTPTest(TestCase):
         self.assertEqual(len(files), 2)
         self.assertEqual(sorted(files), sorted(["fi", "fi2"]))
 
+    @patch("ftplib.FTP")
+    def test_names_with_spaces(self, mock_ftp):
+        lines = [
+            "drwxr-xr-x 2 ftp domain users 4096 Jul 27 09:46 My Photos",
+            "-rw-r--r-- 1 ftp domain users 1024 Jul 27 2025 annual report.pdf",
+        ]
+        mock_ftp.return_value.retrlines = lambda cmd, func: list(map(func, lines))
+        self.assertEqual(
+            self.storage.listdir("docs"), (["My Photos"], ["annual report.pdf"])
+        )
+        self.assertEqual(self.storage.size("docs/annual report.pdf"), 1024)
+
     @patch("ftplib.FTP", **{"return_value.retrlines.side_effect": IOError()})
     def test_listdir_error(self, mock_ftp):
         with self.assertRaises(ftp.FTPStorageException):
