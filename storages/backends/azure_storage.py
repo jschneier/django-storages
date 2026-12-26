@@ -378,25 +378,30 @@ class AzureStorage(BaseStorage):
         # must convert it to settings time_zone
         return properties.last_modified.astimezone(tz)
 
+    def _get_prefix(self, path):
+        prefix = self._normalize_name(clean_name(path)).strip("./")
+        return prefix + "/" if prefix else ""
+
     def list_all(self, path=""):
-        """Return all files for a given path"""
-        if path:
-            path = self._get_valid_path(path)
-        if path and not path.endswith("/"):
-            path += "/"
+        """Return the full names of all files under path, including subfolders."""
         # XXX make generator, add start, end
         return [
             blob.name
             for blob in self.client.list_blobs(
-                name_starts_with=path, timeout=self.timeout
+                name_starts_with=self._get_prefix(path), timeout=self.timeout
             )
         ]
 
     def listdir(self, path=""):
-        """
-        Return all files for a given path.
-        Given that Azure can't return paths it only returns files.
-        Works great for our little adventure.
-        """
-
-        return [], self.list_all(path)
+        """Return the names of the directories and files directly inside path."""
+        prefix = self._get_prefix(path)
+        directories, files = [], []
+        for blob in self.client.walk_blobs(
+            name_starts_with=prefix, timeout=self.timeout
+        ):
+            name = blob.name[len(prefix) :]
+            if name.endswith("/"):
+                directories.append(name[:-1])
+            elif name:
+                files.append(name)
+        return directories, files
