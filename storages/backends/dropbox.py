@@ -2,6 +2,7 @@
 # Author: Anthony Monthe <anthony.monthe@gmail.com>
 # License: BSD
 
+import datetime as dt
 import warnings
 from io import BytesIO
 from shutil import copyfileobj
@@ -11,6 +12,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import File
 from django.utils._os import safe_join
 from django.utils.deconstruct import deconstructible
+from django.utils.timezone import make_naive
 from dropbox import Dropbox
 from dropbox.exceptions import ApiError
 from dropbox.files import CommitInfo
@@ -44,7 +46,7 @@ class DropboxFile(File):
             self._file = SpooledTemporaryFile()
             # As dropbox==9.3.0, the client returns a tuple
             # (dropbox.files.FileMetadata, requests.models.Response)
-            file_metadata, response = self._storage.client.files_download(self.name)
+            _file_metadata, response = self._storage.client.files_download(self.name)
             if response.status_code == 200:
                 with BytesIO(response.content) as file_content:
                     copyfileobj(file_content, self._file)
@@ -149,6 +151,12 @@ class DropboxStorage(BaseStorage):
     def size(self, name):
         metadata = self.client.files_get_metadata(self._full_path(name))
         return metadata.size
+
+    def get_modified_time(self, name):
+        metadata = self.client.files_get_metadata(self._full_path(name))
+        # Dropbox returns UTC, but without a timezone
+        modified = metadata.server_modified.replace(tzinfo=dt.timezone.utc)
+        return modified if setting("USE_TZ") else make_naive(modified)
 
     def url(self, name):
         try:

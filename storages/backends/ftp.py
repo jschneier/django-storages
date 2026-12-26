@@ -15,6 +15,7 @@
 # class FTPTest(models.Model):
 #     file = models.FileField(upload_to='a/b/c/', storage=fs)
 
+import datetime as dt
 import ftplib
 import io
 import os
@@ -25,9 +26,17 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import File
 from django.utils.deconstruct import deconstructible
+from django.utils.timezone import make_naive
 
 from storages.base import BaseStorage
 from storages.utils import setting
+
+# Find the size and date, then take the rest as the name, since names can have spaces.
+# So can the owner and group, e.g. "domain users", and some servers leave those out.
+UNIX_LIST_PATTERN = re.compile(
+    r"^(?P<type>[d-])\S*\s+(?:\d+\s+)?\S.*?\s(?P<size>\d+)"
+    r"\s+[^\W\d]\S*\s+\d{1,2}\s+(?:\d{4}|\d{1,2}:\d{2})\s(?P<name>.+)$"
+)
 
 
 class FTPStorageException(Exception):
@@ -177,15 +186,13 @@ class FTPStorage(BaseStorage):
             dirs = {}
             files = {}
             for line in lines:
-                words = line.split()
-                if len(words) < 6:
+                match = UNIX_LIST_PATTERN.match(line)
+                if match is None:
                     continue
-                if words[-2] == "->":
-                    continue
-                if words[0][0] == "d":
-                    dirs[words[-1]] = 0
-                elif words[0][0] == "-":
-                    files[words[-1]] = int(words[-5])
+                if match["type"] == "d":
+                    dirs[match["name"]] = 0
+                else:
+                    files[match["name"]] = int(match["size"])
             return dirs, files
         except ftplib.all_errors:
             raise FTPStorageException("Error getting listing for %s" % path)
@@ -229,13 +236,29 @@ class FTPStorage(BaseStorage):
     def size(self, name):
         self._start_connection()
         try:
-            dirs, files = self._get_dir_details(os.path.dirname(name))
+            _dirs, files = self._get_dir_details(os.path.dirname(name))
             if os.path.basename(name) in files:
                 return files[os.path.basename(name)]
             else:
                 return 0
         except FTPStorageException:
             return 0
+
+    def get_modified_time(self, name):
+        self._start_connection()
+        try:
+            # The reply is always in UTC, e.g. "213 20240305060708"
+            reply = self._connection.sendcmd("MDTM " + name)
+            modified = dt.datetime.strptime(reply[4:18], "%Y%m%d%H%M%S")
+        except (ftplib.error_perm, ValueError) as e:
+            if str(e).startswith("550"):
+                raise FileNotFoundError("File does not exist: %s" % name)
+            # Not every server supports this, and collectstatic can do without it
+            raise NotImplementedError("The FTP server did not return a modified time")
+        except ftplib.all_errors:
+            raise FTPStorageException("Error getting modified time of %s" % name)
+        modified = modified.replace(tzinfo=dt.timezone.utc)
+        return modified if setting("USE_TZ") else make_naive(modified)
 
     def url(self, name):
         if self.base_url is None:
