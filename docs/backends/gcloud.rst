@@ -39,6 +39,9 @@ To put static files on GCS via ``collectstatic`` on Django >= 4.2 you'd include 
 
     STATICFILES_STORAGE = "storages.backends.gcloud.GoogleCloudStorage"
 
+If your static files storage adds a hash to the file names, for example with Django's ``ManifestFilesMixin``, set
+``querystring_auth`` to ``False``. With signed URLs, ``collectstatic`` writes broken links into the CSS files.
+
 The settings documented in the following sections include both the key for ``OPTIONS`` (and subclassing) as
 well as the global value. Given the significant improvements provided by the new API, migration is strongly encouraged.
 
@@ -94,7 +97,40 @@ If the above method is not sufficient for your needs you can still use the servi
 #. Ensure the key is mounted/available to your running app.
 #. Set an environment variable of ``GOOGLE_APPLICATION_CREDENTIALS`` to the path of the JSON file.
 
-Alternatively, you can set ``credentials`` or ``GS_CREDENTIALS`` to the path of the JSON file.
+Alternatively, you can load the JSON file yourself and set ``credentials`` or ``GS_CREDENTIALS`` to the resulting
+credentials object, see the example for that setting below. The path of the file is not accepted.
+
+URL Parameters
+**************
+
+``GoogleCloudStorage.url()`` accepts ``parameters`` to change a single signed URL. They are passed to Google's
+`generate_signed_url`_. For example, to have the browser download a file::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url("report.pdf", parameters={"response_disposition": "attachment"})
+
+The parameters have no effect on public URLs.
+
+Upload URLs
+***********
+
+To let a browser upload a file straight to the bucket, without going through your server, use ``parameters`` to get a
+signed URL for a ``PUT`` request::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url(
+        "videos/clip.mp4",
+        parameters={"method": "PUT", "content_type": "video/mp4"},
+    )
+
+The upload must have the same ``Content-Type``.
+
+The URL is for that exact name, so an existing file is replaced even if ``file_overwrite`` is ``False``. The bucket also
+needs a CORS configuration that allows the upload.
+
+.. _generate_signed_url: https://cloud.google.com/python/docs/reference/storage/latest/google.cloud.storage.blob.Blob#google_cloud_storage_blob_Blob_generate_signed_url
 
 Settings
 ~~~~~~~~
@@ -210,6 +246,7 @@ Settings
     content_encoding
     content_language
     content_type
+    kms_key_name
     metadata
     storage_class
 

@@ -36,7 +36,9 @@ On Django < 4.2 you'd instead define::
 To put static files on S3 via ``collectstatic`` on Django >= 4.2 you'd include the ``staticfiles`` key (at the same level as
 ``default``) in the ``STORAGES`` dictionary while on Django < 4.2 you'd instead define::
 
-    STATICFILES_STORAGE = "storages.backends.s3.S3Storage"
+    STATICFILES_STORAGE = "storages.backends.s3.S3StaticStorage"
+
+See :ref:`s3-static-files` for the classes to use for static files.
 
 The settings documented in the following sections include both the key for ``OPTIONS`` (and subclassing) as
 well as the global value. Given the significant improvements provided by the new API, migration is strongly encouraged.
@@ -55,6 +57,11 @@ searches for them:
 #. The environment variables AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY
 #. The environment variables AWS_SESSION_TOKEN and AWS_SECURITY_TOKEN
 #. Use Boto3's default session
+
+.. note::
+   A session token in the environment, which AWS Lambda sets for example, is used even if you provide your own
+   ``access_key`` and ``secret_key``. Requests will fail if it belongs to other credentials. To ignore it set
+   ``security_token`` or ``AWS_SESSION_TOKEN`` to ``None``.
 
 Settings
 ~~~~~~~~
@@ -162,6 +169,10 @@ Settings
   Custom S3 URL to use when connecting to S3, including scheme. Overrides ``region_name`` and ``use_ssl``.
   To avoid ``AuthorizationQueryParametersError`` errors, ``region_name`` should also be set.
 
+  .. note::
+    Don't include the bucket name, otherwise files will end up in an extra folder with that name. For URLs that start
+    with the bucket name set ``addressing_style`` to ``virtual``.
+
 ``addressing_style`` or ``AWS_S3_ADDRESSING_STYLE``
 
   Default: ``None``
@@ -242,6 +253,10 @@ Settings
   signing scheme (aka ``v2``). Note that only certain regions support that version.
   You can check to see if your region is one of them in the `S3 region list`_.
 
+  Generated URLs are an exception. Unless you set this, ``boto3`` still signs them with ``s3`` if there is no
+  ``region_name`` and in some older regions, such as ``us-east-1``. Set this to ``s3v4`` if you need version 4 URLs,
+  for example for files encrypted with KMS.
+
   .. warning::
 
     The signature versions are not backwards compatible so be careful about url endpoints if making this change
@@ -264,8 +279,94 @@ Settings
 .. _list of canned ACLs: https://docs.aws.amazon.com/AmazonS3/latest/dev/acl-overview.html#canned-acl
 .. _Boto3 docs for uploading files: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3.html#S3.Client.put_object
 .. _Boto3 docs for TransferConfig: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/customizations/s3.html#boto3.s3.transfer.TransferConfig
-.. _ManifestStaticFilesStorage: https://docs.djangoproject.com/en/3.1/ref/contrib/staticfiles/#manifeststaticfilesstorage
+.. _ManifestStaticFilesStorage: https://docs.djangoproject.com/en/stable/ref/contrib/staticfiles/#manifeststaticfilesstorage
 .. _Botocore docs: https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html#botocore.config.Config
+
+.. _s3-static-files:
+
+Static Files
+------------
+
+There are two classes for static files:
+
+- ``S3StaticStorage`` is ``S3Storage`` with ``querystring_auth`` turned off, so URLs are not signed and don't expire.
+- ``S3ManifestStaticStorage`` also adds a hash of the content to each file name, like Django's
+  `ManifestStaticFilesStorage`_, so browsers fetch a new copy when a file changes.
+
+For example::
+
+  STORAGES = {
+      "staticfiles": {
+          "BACKEND": "storages.backends.s3.S3ManifestStaticStorage",
+          "OPTIONS": {
+            ...your_options_here
+          },
+      },
+  }
+
+The files must be readable without a signed URL, for example from a public bucket or through CloudFront.
+
+.. note::
+   ``S3Storage`` signs the URLs of static files, but it can't sign links inside the files, such as a font or an
+   ``@import`` in a CSS file. If the bucket is private those links will fail.
+
+Transfer Acceleration
+---------------------
+
+To use `S3 Transfer Acceleration`_, enable it on the bucket and then:
+
+- Set ``endpoint_url`` to ``https://s3-accelerate.amazonaws.com``
+- Set ``addressing_style`` to ``virtual``
+- Set ``signature_version`` to ``s3v4``
+- Set ``region_name`` to the region of the bucket
+
+It does not work for buckets with a period in their name.
+
+.. _S3 Transfer Acceleration: https://docs.aws.amazon.com/AmazonS3/latest/userguide/transfer-acceleration.html
+
+URL Parameters
+--------------
+
+``S3Storage.url()`` accepts ``parameters`` and ``expire`` to change a single URL. For example, to have the browser
+download a file, with a URL that is valid for one minute::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url(
+        "report.pdf",
+        parameters={"ResponseContentDisposition": "attachment"},
+        expire=60,
+    )
+
+The possible parameters are those of `get_object`_. S3 only accepts the ones starting with ``Response`` on signed URLs.
+
+If ``custom_domain`` is set the parameters are added to the URL as they are, so use the names S3 expects in a URL,
+such as ``response-content-disposition``. CloudFront also has to be configured to forward them to S3.
+
+If a bucket has both public and private files, use ``querystring_auth`` to choose whether a single URL is signed::
+
+    default_storage.url("logo.png", querystring_auth=False)
+
+.. _get_object: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/get_object.html
+
+Upload URLs
+-----------
+
+To let a browser upload a file straight to the bucket, without going through your server, use ``http_method`` to get a
+signed URL for a ``PUT`` request::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url("videos/clip.mp4", http_method="PUT", expire=600)
+
+Set ``signature_version`` to ``s3v4`` for this. URLs signed with the older version are rejected if the upload has a
+``Content-Type`` header, which browsers usually add.
+
+The URL is for that exact name, so an existing file is replaced even if ``file_overwrite`` is ``False``. The bucket also
+needs a CORS configuration that allows the upload.
+
+Use a storage without ``custom_domain`` for this. With it, ``url()`` returns a link to that domain and ignores
+``http_method``.
 
 .. _cloudfront-signed-url-header:
 
