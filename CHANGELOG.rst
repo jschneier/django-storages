@@ -72,6 +72,7 @@ S3
 - Fix uploaded files being kept in memory after they are saved (`#1565`_)
 - Fix reopening a closed file with another mode (`#1475`_)
 - Fix gzipped files being corrupted when served with ``FileResponse`` (`#1579`_)
+- Add ``querystring_auth`` to ``url()`` to choose whether a single URL is signed (`#1536`_)
 - Fix ``'``, ``(``, ``)``, ``!`` and ``*`` not being encoded in URLs when ``custom_domain`` is set (`#600`_)
 
 .. _#600: https://github.com/jschneier/django-storages/issues/600
@@ -79,6 +80,7 @@ S3
 .. _#1565: https://github.com/jschneier/django-storages/pull/1565
 .. _#1475: https://github.com/jschneier/django-storages/pull/1475
 .. _#1579: https://github.com/jschneier/django-storages/pull/1579
+.. _#1536: https://github.com/jschneier/django-storages/pull/1536
 
 SFTP
 ----

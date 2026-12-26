@@ -676,7 +676,14 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         else:
             return make_naive(entry.last_modified)
 
-    def url(self, name, parameters=None, expire=None, http_method=None, querystring_auth=None):
+    def url(
+        self,
+        name,
+        parameters=None,
+        expire=None,
+        http_method=None,
+        querystring_auth=None,
+    ):
         # Preserve the trailing slash after normalizing the path.
         name = self._normalize_name(clean_name(name))
         params = parameters.copy() if parameters else {}
@@ -704,9 +711,7 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         params["Bucket"] = self.bucket.name
         params["Key"] = name
 
-        connection = (
-            self.connection if querystring_auth else self.unsigned_connection
-        )
+        connection = self.connection if querystring_auth else self.unsigned_connection
         url = connection.meta.client.generate_presigned_url(
             "get_object", Params=params, ExpiresIn=expire, HttpMethod=http_method
         )
