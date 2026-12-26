@@ -302,11 +302,5 @@ Settings
 
   default: ``{}``
 
-  A ``dict`` of client options forwarded to the underlying
-  ``google.cloud.storage.Client``. For example, to target a non-default
-  universe domain::
-
-      GS_CLIENT_OPTIONS = {"universe_domain": "example.com"}
-
-  When a non-default universe domain is used, the credentials'
-  ``universe_domain`` must match the one configured here.
+  A ``dict`` of options for Google's storage ``Client``, such as ``api_endpoint`` or ``universe_domain``.
+  The options are listed `in the client options docs <https://googleapis.dev/python/google-api-core/latest/client_options.html>`__.

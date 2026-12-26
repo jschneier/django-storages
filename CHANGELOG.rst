@@ -60,8 +60,10 @@ Google Cloud
 
 - Fix concurrent uploads overwriting each other when ``file_overwrite`` is ``False`` (`#1574`_)
 - Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper``
+- Add ``client_options/GS_CLIENT_OPTIONS`` to configure Google's storage ``Client`` (`#1580`_)
 
 .. _#1574: https://github.com/jschneier/django-storages/pull/1574
+.. _#1580: https://github.com/jschneier/django-storages/pull/1580
 
 Libcloud
 --------
@@ -93,12 +95,6 @@ SFTP
 
 .. _#1583: https://github.com/jschneier/django-storages/pull/1583
 
-
-Google Cloud
-------------
-
-- Add ``client_options`` / ``GS_CLIENT_OPTIONS`` setting to forward options
-  (e.g. a non-default ``universe_domain``) to the storage ``Client``
 
 1.14.6 (2025-04-01)
 *******************
