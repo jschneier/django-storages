@@ -800,6 +800,13 @@ class S3StorageTests(TestCase):
             mock_datetime.utcnow.return_value = dt.datetime.utcfromtimestamp(0)
             self.assertEqual(self.storage.url(filename), signed_url)
 
+    def test_custom_domain_url_is_encoded(self):
+        self.storage.custom_domain = "mock.cloudfront.net"
+        self.assertEqual(
+            self.storage.url("a/dan's file (1).txt"),
+            "https://mock.cloudfront.net/a/dan%27s%20file%20%281%29.txt",
+        )
+
     def test_generated_url_is_encoded(self):
         self.storage.custom_domain = "mock.cloudfront.net"
         filename = "whacky & filename.mp4"
