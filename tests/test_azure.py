@@ -1,5 +1,6 @@
 import datetime as dt
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 import django
@@ -392,28 +393,21 @@ class AzureStorageTest(TestCase):
         self.storage.delete("name")
         self.storage._client.delete_blob.assert_called_once_with("name", timeout=20)
 
-    def test_storage_listdir_base(self):
-        file_names = ["some/path/1.txt", "2.txt", "other/path/3.txt", "4.txt"]
+    def test_storage_listdir(self):
+        self.storage.location = "location"
+        walk_blobs = self.storage._client.walk_blobs
+        walk_blobs.return_value = [
+            SimpleNamespace(name="location/dir/" + name) for name in ("sub/", "a.txt")
+        ]
+        self.assertEqual(self.storage.listdir("dir"), (["sub"], ["a.txt"]))
+        walk_blobs.assert_called_once_with(name_starts_with="location/dir/", timeout=20)
 
-        result = []
-        for p in file_names:
-            obj = mock.MagicMock()
-            obj.name = p
-            result.append(obj)
-        self.storage._client.list_blobs.return_value = iter(result)
-
-        dirs, files = self.storage.listdir("")
-        self.storage._client.list_blobs.assert_called_with(
-            name_starts_with="", timeout=20
+    def test_storage_list_all_stays_inside_location(self):
+        self.storage.location = "location"
+        self.storage.list_all()
+        self.storage._client.list_blobs.assert_called_once_with(
+            name_starts_with="location/", timeout=20
         )
-        self.assertEqual(len(dirs), 0)
-
-        self.assertEqual(len(files), 4)
-        for filename in ["2.txt", "4.txt", "other/path/3.txt", "some/path/1.txt"]:
-            self.assertTrue(
-                filename in files,
-                """ "{}" not in file list "{}".""".format(filename, files),
-            )
 
     def test_size_of_file(self):
         props = BlobProperties()
