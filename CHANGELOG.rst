@@ -69,6 +69,15 @@ S3
 .. _#1475: https://github.com/jschneier/django-storages/pull/1475
 .. _#1579: https://github.com/jschneier/django-storages/pull/1579
 
+SFTP
+----
+
+- Fix saving raising ``RecursionError`` when ``root_path`` is not set, or is a relative path that does not exist yet
+  (`#1583`_)
+
+.. _#1583: https://github.com/jschneier/django-storages/pull/1583
+
+
 1.14.6 (2025-04-01)
 *******************
 
