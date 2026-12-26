@@ -1,3 +1,5 @@
+import datetime as dt
+import ftplib
 import io
 from unittest.mock import patch
 
@@ -5,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import File
 from django.test import TestCase
 from django.test import override_settings
+from django.utils.timezone import make_naive
 
 from storages.backends import ftp
 
@@ -224,6 +227,22 @@ class FTPTest(TestCase):
     def test_delete(self, mock_ftp):
         self.storage.delete("foo")
         self.assertTrue(mock_ftp.return_value.delete.called)
+
+    @patch("ftplib.FTP", **{"return_value.sendcmd.return_value": "213 20260101103015"})
+    def test_get_modified_time(self, mock_ftp):
+        modified = dt.datetime(2026, 1, 1, 10, 30, 15, tzinfo=dt.timezone.utc)
+        with self.settings(TIME_ZONE="America/Montreal", USE_TZ=True):
+            self.assertEqual(self.storage.get_modified_time("a/b.txt"), modified)
+        with self.settings(TIME_ZONE="America/Montreal", USE_TZ=False):
+            self.assertEqual(
+                self.storage.get_modified_time("a/b.txt"), make_naive(modified)
+            )
+
+    @patch("ftplib.FTP")
+    def test_get_modified_time_not_supported(self, mock_ftp):
+        mock_ftp.return_value.sendcmd.side_effect = ftplib.error_perm("500 Unknown")
+        with self.assertRaises(NotImplementedError):
+            self.storage.get_modified_time("a/b.txt")
 
     @patch("ftplib.FTP", **{"return_value.retrlines": list_retrlines})
     def test_size(self, mock_ftp):

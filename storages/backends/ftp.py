@@ -15,6 +15,7 @@
 # class FTPTest(models.Model):
 #     file = models.FileField(upload_to='a/b/c/', storage=fs)
 
+import datetime as dt
 import ftplib
 import io
 import os
@@ -25,6 +26,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import File
 from django.utils.deconstruct import deconstructible
+from django.utils.timezone import make_naive
 
 from storages.base import BaseStorage
 from storages.utils import setting
@@ -241,6 +243,22 @@ class FTPStorage(BaseStorage):
                 return 0
         except FTPStorageException:
             return 0
+
+    def get_modified_time(self, name):
+        self._start_connection()
+        try:
+            # The reply is always in UTC, e.g. "213 20240305060708"
+            reply = self._connection.sendcmd("MDTM " + name)
+            modified = dt.datetime.strptime(reply[4:18], "%Y%m%d%H%M%S")
+        except (ftplib.error_perm, ValueError) as e:
+            if str(e).startswith("550"):
+                raise FileNotFoundError("File does not exist: %s" % name)
+            # Not every server supports this, and collectstatic can do without it
+            raise NotImplementedError("The FTP server did not return a modified time")
+        except ftplib.all_errors:
+            raise FTPStorageException("Error getting modified time of %s" % name)
+        modified = modified.replace(tzinfo=dt.timezone.utc)
+        return modified if setting("USE_TZ") else make_naive(modified)
 
     def url(self, name):
         if self.base_url is None:
