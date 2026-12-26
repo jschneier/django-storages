@@ -4,7 +4,7 @@
 #
 # Modeled on the FTP storage by Rafal Jonca <jonca.rafal@gmail.com>
 
-import datetime
+import datetime as dt
 import getpass
 import io
 import os
@@ -186,8 +186,8 @@ class SFTPStorage(ClosingContextManager, BaseStorage):
 
     # From Django
     def _datetime_from_timestamp(self, ts):
-        tz = datetime.timezone.utc if setting("USE_TZ") else None
-        return datetime.datetime.fromtimestamp(ts, tz=tz)
+        tz = dt.timezone.utc if setting("USE_TZ") else None
+        return dt.datetime.fromtimestamp(ts, tz=tz)
 
     def get_accessed_time(self, name):
         remote_path = self._remote_path(name)
