@@ -4,18 +4,17 @@ import os
 import posixpath
 import tempfile
 import threading
+import urllib.parse
 import warnings
 from datetime import datetime
 from datetime import timedelta
 from gzip import GzipFile
-from urllib.parse import urlencode
 
 from django.contrib.staticfiles.storage import ManifestFilesMixin
 from django.core.exceptions import ImproperlyConfigured
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.base import File
 from django.utils.deconstruct import deconstructible
-from django.utils.encoding import filepath_to_uri
 from django.utils.timezone import make_naive
 
 from storages.base import BaseStorage
@@ -688,8 +687,8 @@ class S3Storage(CompressStorageMixin, BaseStorage):
             url = "{}//{}/{}{}".format(
                 self.url_protocol,
                 self.custom_domain,
-                filepath_to_uri(name),
-                "?{}".format(urlencode(params)) if params else "",
+                urllib.parse.quote(name),
+                "?{}".format(urllib.parse.urlencode(params)) if params else "",
             )
 
             if self.querystring_auth and self.cloudfront_signer:
