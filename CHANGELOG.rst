@@ -61,6 +61,7 @@ Google Cloud
 - Fix concurrent uploads overwriting each other when ``file_overwrite`` is ``False`` (`#1574`_)
 - Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper``
 - Add ``client_options/GS_CLIENT_OPTIONS`` to configure Google's storage ``Client`` (`#1580`_)
+- Fix ``listdir()`` returning an empty file name for folders created in the Cloud Console
 
 .. _#1574: https://github.com/jschneier/django-storages/pull/1574
 .. _#1580: https://github.com/jschneier/django-storages/pull/1580
