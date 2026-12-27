@@ -184,6 +184,7 @@ class GCloudStorageTests(GCloudTestCase):
         f.close()
 
         self.assertEqual(uploaded, [(len(b"hello world"), b"hello world")])
+
     def test_open_write_closed_again(self):
         f = self.storage.open(self.filename, "wb")
         f.write("content")
