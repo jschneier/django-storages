@@ -92,8 +92,11 @@ SFTP
 
 - Fix saving raising ``RecursionError`` when ``root_path`` is not set, or is a relative path that does not exist yet
   (`#1583`_)
+- Add ``prefetch`` (``SFTP_STORAGE_PREFETCH``) to let Paramiko read ahead on large downloads.
+  It is disabled by default (`#1006`_)
 
 .. _#1583: https://github.com/jschneier/django-storages/pull/1583
+.. _#1006: https://github.com/jschneier/django-storages/issues/1006
 
 
 1.14.6 (2025-04-01)
