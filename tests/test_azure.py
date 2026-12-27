@@ -1,8 +1,10 @@
-import datetime
+import datetime as dt
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 import django
+from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import BlobProperties
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.base import ContentFile
@@ -155,9 +157,7 @@ class AzureStorageTest(TestCase):
         self.storage._client.get_blob_client.return_value = blob_mock
         self.storage.account_name = self.account_name
 
-        fixed_time = make_aware(
-            datetime.datetime(2016, 11, 6, 4), datetime.timezone.utc
-        )
+        fixed_time = make_aware(dt.datetime(2016, 11, 6, 4), dt.timezone.utc)
 
         with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
             # Implicit read permission
@@ -174,6 +174,7 @@ class AzureStorageTest(TestCase):
                 user_delegation_key=None,
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
+                start=fixed_time - timedelta(minutes=5),
             )
             _called_args, called_kwargs = generate_blob_sas_mocked.call_args
             self.assertEqual(str(called_kwargs["permission"]), "r")
@@ -192,9 +193,19 @@ class AzureStorageTest(TestCase):
                 user_delegation_key=None,
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
+                start=fixed_time - timedelta(minutes=5),
             )
             _called_args, called_kwargs = generate_blob_sas_mocked.call_args
             self.assertEqual(str(called_kwargs["permission"]), "w")
+
+    @mock.patch("storages.backends.azure_storage.generate_blob_sas", return_value="foo")
+    def test_url_own_start_time(self, generate_blob_sas_mocked):
+        start = dt.datetime(2026, 1, 1)
+        blob_mock = mock.MagicMock()
+        blob_mock.url = "https://ret_foo.blob.core.windows.net/test/some%20blob"
+        self.storage._client.get_blob_client.return_value = blob_mock
+        self.storage.url("some blob", 100, parameters={"start": start})
+        self.assertEqual(generate_blob_sas_mocked.call_args.kwargs["start"], start)
 
     def test_url_custom_domain(self):
         self.storage.custom_domain = "foo_domain"
@@ -215,9 +226,7 @@ class AzureStorageTest(TestCase):
         self.storage._service_client = service_client
         self.storage.token_credential = "token_credential"
 
-        fixed_time = make_aware(
-            datetime.datetime(2016, 11, 6, 4), datetime.timezone.utc
-        )
+        fixed_time = make_aware(dt.datetime(2016, 11, 6, 4), dt.timezone.utc)
         with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
             d_mocked.utcnow.return_value = fixed_time
             service_client.get_user_delegation_key.return_value = "user delegation key"
@@ -233,7 +242,24 @@ class AzureStorageTest(TestCase):
                 user_delegation_key="user delegation key",
                 permission=mock.ANY,
                 expiry=fixed_time + timedelta(seconds=100),
+                start=fixed_time - timedelta(minutes=5),
             )
+
+    def test_user_delegation_key_allows_for_clock_differences(self):
+        # Azure rejects keys that last over 7 days, going by its own clock.
+        self.storage._service_client = mock.MagicMock()
+        self.storage.token_credential = "token_credential"
+        now = dt.datetime(2016, 11, 6, 4)
+
+        with mock.patch("storages.backends.azure_storage.datetime") as d_mocked:
+            d_mocked.utcnow.return_value = now
+            self.storage.get_user_delegation_key(now + timedelta(seconds=100))
+
+        get_key = self.storage._service_client.get_user_delegation_key
+        self.assertLess(
+            get_key.call_args.kwargs["key_expiry_time"], now + timedelta(days=7)
+        )
+        self.assertLess(get_key.call_args.kwargs["key_start_time"], now)
 
     def test_container_client_default_params(self):
         storage = azure_storage.AzureStorage()
@@ -293,6 +319,18 @@ class AzureStorageTest(TestCase):
                 "https://test.blob.core.windows.net", credential="foo_cred"
             )
 
+    def test_container_client_params_token_credential_and_super_custom_url(self):
+        storage = azure_storage.AzureStorage()
+        storage.token_credential = "foo_cred"
+        storage.client_options = {"account_url": "https://bar.com"}
+        with mock.patch(
+            "storages.backends.azure_storage.BlobServiceClient", autospec=True
+        ) as bsc_mocked:
+            client_mock = mock.MagicMock()
+            bsc_mocked.return_value.get_container_client.return_value = client_mock
+            self.assertEqual(storage.client, client_mock)
+            bsc_mocked.assert_called_once_with("https://bar.com", credential="foo_cred")
+
     def test_connection_string_can_have_missing(self):
         storage = azure_storage.AzureStorage(
             connection_string="AccountKey=abc;Foobar=xyz;"
@@ -304,6 +342,7 @@ class AzureStorageTest(TestCase):
         storage = azure_storage.AzureStorage()
         storage.account_name = self.account_name
         storage.connection_string = "foo_conn"
+        storage.client_options = {"retry_total": 5}
         with mock.patch(
             "storages.backends.azure_storage.BlobServiceClient.from_connection_string",
             spec=azure_storage.BlobServiceClient.from_connection_string,
@@ -311,7 +350,7 @@ class AzureStorageTest(TestCase):
             client_mock = mock.MagicMock()
             bsc_mocked.return_value.get_container_client.return_value = client_mock
             self.assertEqual(storage.client, client_mock)
-            bsc_mocked.assert_called_once_with("foo_conn")
+            bsc_mocked.assert_called_once_with("foo_conn", retry_total=5)
 
     # From boto3
 
@@ -356,6 +395,11 @@ class AzureStorageTest(TestCase):
             overwrite=True,
         )
 
+    def test_storage_open_missing_file(self):
+        self.storage._client.download_blob.side_effect = ResourceNotFoundError()
+        with self.assertRaises(FileNotFoundError):
+            self.storage.open("missing.txt")
+
     def test_storage_exists(self):
         blob_name = "blob"
         client_mock = mock.MagicMock()
@@ -367,28 +411,21 @@ class AzureStorageTest(TestCase):
         self.storage.delete("name")
         self.storage._client.delete_blob.assert_called_once_with("name", timeout=20)
 
-    def test_storage_listdir_base(self):
-        file_names = ["some/path/1.txt", "2.txt", "other/path/3.txt", "4.txt"]
+    def test_storage_listdir(self):
+        self.storage.location = "location"
+        walk_blobs = self.storage._client.walk_blobs
+        walk_blobs.return_value = [
+            SimpleNamespace(name="location/dir/" + name) for name in ("sub/", "a.txt")
+        ]
+        self.assertEqual(self.storage.listdir("dir"), (["sub"], ["a.txt"]))
+        walk_blobs.assert_called_once_with(name_starts_with="location/dir/", timeout=20)
 
-        result = []
-        for p in file_names:
-            obj = mock.MagicMock()
-            obj.name = p
-            result.append(obj)
-        self.storage._client.list_blobs.return_value = iter(result)
-
-        dirs, files = self.storage.listdir("")
-        self.storage._client.list_blobs.assert_called_with(
-            name_starts_with="", timeout=20
+    def test_storage_list_all_stays_inside_location(self):
+        self.storage.location = "location"
+        self.storage.list_all()
+        self.storage._client.list_blobs.assert_called_once_with(
+            name_starts_with="location/", timeout=20
         )
-        self.assertEqual(len(dirs), 0)
-
-        self.assertEqual(len(files), 4)
-        for filename in ["2.txt", "4.txt", "other/path/3.txt", "some/path/1.txt"]:
-            self.assertTrue(
-                filename in files,
-                """ "{}" not in file list "{}".""".format(filename, files),
-            )
 
     def test_size_of_file(self):
         props = BlobProperties()

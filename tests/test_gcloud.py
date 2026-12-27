@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import gzip
 import mimetypes
 from datetime import timedelta
@@ -10,6 +10,7 @@ from django.test import TestCase
 from django.test import override_settings
 from django.utils import timezone
 from google.cloud.exceptions import NotFound
+from google.cloud.exceptions import PreconditionFailed
 from google.cloud.storage.blob import Blob
 from google.cloud.storage.retry import DEFAULT_RETRY
 
@@ -183,6 +184,15 @@ class GCloudStorageTests(GCloudTestCase):
         f.close()
 
         self.assertEqual(uploaded, [(len(b"hello world"), b"hello world")])
+    def test_open_write_closed_again(self):
+        f = self.storage.open(self.filename, "wb")
+        f.write("content")
+        f.close()
+        # io.TextIOWrapper does the same when it is cleaned up
+        f.closed  # noqa: B018
+        f.close()
+
+        f.blob.upload_from_file.assert_called_once()
 
     def test_save(self):
         data = "This is some test content."
@@ -216,6 +226,23 @@ class GCloudStorageTests(GCloudTestCase):
             content_type=mimetypes.guess_type(filename)[0],
             predefined_acl=None,
         )
+
+    def test_save_without_overwrite_retries_under_another_name(self):
+        # A concurrent save takes the name after get_available_name() found
+        # it free: the upload answers 412 and the name is then taken.
+        self.storage.file_overwrite = False
+        self.storage.exists = mock.Mock(side_effect=[False, True, False])
+        upload = self.storage.bucket.get_blob().upload_from_file
+        upload.side_effect = [PreconditionFailed("exists"), None]
+        content = ContentFile("This is some test content.")
+
+        name = self.storage.save(self.filename, content)
+
+        self.assertNotEqual(name, self.filename)
+        self.assertRegex(name, r"^test_file_\w{7}\.txt$")
+        self.assertEqual(upload.call_count, 2)
+        for call in upload.call_args_list:
+            self.assertEqual(call.kwargs["if_generation_match"], 0)
 
     def test_save_with_default_acl(self):
         data = "This is some test ủⓝï℅ⅆℇ content."
@@ -353,8 +380,8 @@ class GCloudStorageTests(GCloudTestCase):
         self.assertRaises(NotFound, self.storage.size, self.filename)
 
     def test_get_modified_time(self):
-        naive_date = datetime.datetime(2017, 1, 2, 3, 4, 5, 678)
-        aware_date = timezone.make_aware(naive_date, datetime.timezone.utc)
+        naive_date = dt.datetime(2017, 1, 2, 3, 4, 5, 678)
+        aware_date = timezone.make_aware(naive_date, dt.timezone.utc)
 
         self.storage._bucket = mock.MagicMock()
         blob = mock.MagicMock()
@@ -375,8 +402,8 @@ class GCloudStorageTests(GCloudTestCase):
             self.storage._bucket.get_blob.assert_called_with(self.filename)
 
     def test_get_created_time(self):
-        naive_date = datetime.datetime(2017, 1, 2, 3, 4, 5, 678)
-        aware_date = timezone.make_aware(naive_date, datetime.timezone.utc)
+        naive_date = dt.datetime(2017, 1, 2, 3, 4, 5, 678)
+        aware_date = timezone.make_aware(naive_date, dt.timezone.utc)
 
         self.storage._bucket = mock.MagicMock()
         blob = mock.MagicMock()
@@ -537,6 +564,12 @@ class GCloudStorageTests(GCloudTestCase):
         )
         with self.assertRaises(ImproperlyConfigured, msg=msg):
             gcloud.GoogleCloudStorage(location="/")
+
+    def test_client_options(self):
+        options = {"universe_domain": "example.com"}
+        with override_settings(GS_CLIENT_OPTIONS=options):
+            _ = gcloud.GoogleCloudStorage().client
+        self.assertEqual(gcloud.Client.call_args.kwargs["client_options"], options)
 
     def test_override_settings(self):
         with override_settings(GS_LOCATION="foo1"):

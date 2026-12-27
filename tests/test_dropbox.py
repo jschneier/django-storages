@@ -1,5 +1,6 @@
 import io
 from datetime import datetime
+from datetime import timezone
 from unittest import mock
 
 from django.core.exceptions import ImproperlyConfigured
@@ -7,6 +8,7 @@ from django.core.exceptions import SuspiciousFileOperation
 from django.core.files.base import File
 from django.test import TestCase
 from django.test import override_settings
+from django.utils.timezone import make_naive
 from dropbox.files import FileMetadata
 from dropbox.files import FolderMetadata
 from dropbox.files import GetTemporaryLinkResult
@@ -114,6 +116,16 @@ class DropboxTest(TestCase):
     def test_size(self, *args):
         size = self.storage.size("foo")
         self.assertEqual(size, FILE_METADATA_MOCK.size)
+
+    @mock.patch("dropbox.Dropbox.files_get_metadata", return_value=FILE_METADATA_MOCK)
+    def test_get_modified_time(self, *args):
+        modified = FILE_DATE.replace(tzinfo=timezone.utc)
+        with self.settings(TIME_ZONE="America/Montreal", USE_TZ=True):
+            self.assertEqual(self.storage.get_modified_time("foo"), modified)
+        with self.settings(TIME_ZONE="America/Montreal", USE_TZ=False):
+            self.assertEqual(
+                self.storage.get_modified_time("foo"), make_naive(modified)
+            )
 
     def test_open(self, *args):
         obj = self.storage._open("foo")
