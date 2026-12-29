@@ -73,7 +73,9 @@ Google Cloud
 - Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper``
 - Add ``client_options/GS_CLIENT_OPTIONS`` to configure Google's storage ``Client`` (`#1580`_)
 - Fix ``listdir()`` returning an empty file name for folders created in the Cloud Console (`#1615`_)
+- Fix a regression in 1.14.6 where the backend didn't load with ``google-auth`` older than 2.26 (`#1499`_)
 
+.. _#1499: https://github.com/jschneier/django-storages/issues/1499
 .. _#1574: https://github.com/jschneier/django-storages/pull/1574
 .. _#1580: https://github.com/jschneier/django-storages/pull/1580
 .. _#1615: https://github.com/jschneier/django-storages/pull/1615

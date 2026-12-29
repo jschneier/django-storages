@@ -619,6 +619,15 @@ class GCloudStorageTests(GCloudTestCase):
                 access_token=storage.credentials.token,
             )
 
+    @override_settings(GS_IAM_SIGN_BLOB=True, GS_SA_EMAIL="service@gmail.com")
+    def test_iam_sign_blob_only_refreshes_invalid_credentials(self):
+        storage = gcloud.GoogleCloudStorage()
+        storage._bucket = mock.MagicMock()
+        for valid in (True, False):
+            storage.credentials = mock.MagicMock(valid=valid)
+            storage.url(self.filename)
+            self.assertEqual(storage.credentials.refresh.called, not valid)
+
 
 class GoogleCloudGzipClientTests(GCloudTestCase):
     def setUp(self):

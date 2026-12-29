@@ -21,7 +21,6 @@ from storages.utils import to_bytes
 
 try:
     from google import auth
-    from google.auth.credentials import TokenState
     from google.auth.transport import requests
     from google.cloud.exceptions import NotFound
     from google.cloud.exceptions import PreconditionFailed
@@ -379,7 +378,7 @@ class GoogleCloudStorage(BaseStorage):
         return super().get_available_name(name, max_length)
 
     def _get_iam_sign_blob_params(self):
-        if self.credentials.token_state != TokenState.FRESH:
+        if not self.credentials.valid:
             self.credentials.refresh(requests.Request())
 
         try:
