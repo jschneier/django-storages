@@ -144,7 +144,12 @@ class DropboxStorage(BaseStorage):
             full_path = ""
 
         metadata = self.client.files_list_folder(full_path)
-        for entry in metadata.entries:
+        entries = list(metadata.entries)
+        while metadata.has_more:
+            metadata = self.client.files_list_folder_continue(metadata.cursor)
+            entries.extend(metadata.entries)
+
+        for entry in entries:
             if isinstance(entry, FolderMetadata):
                 directories.append(entry.name)
             else:

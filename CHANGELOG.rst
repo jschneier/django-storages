@@ -46,6 +46,7 @@ Azure
 Dropbox
 -------
 
+- Fix ``listdir()`` returning only part of large folders
 - Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1233`_)
 - Fix the drive letter being added to file paths on Windows (`#1015`_)
 - Fix installing a version of ``dropbox`` that no longer works, the minimum is now 12.0.2 (`#1519`_)
