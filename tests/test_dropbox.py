@@ -1,4 +1,5 @@
 import io
+import ntpath
 from datetime import datetime
 from datetime import timezone
 from unittest import mock
@@ -167,6 +168,11 @@ class DropboxTest(TestCase):
         self.assertEqual(files, self.storage._full_path("."))
         self.assertEqual(files, self.storage._full_path(".."))
         self.assertEqual(files, self.storage._full_path("../.."))
+
+    @mock.patch("os.path.splitdrive", ntpath.splitdrive)
+    @mock.patch("storages.backends.dropbox.safe_join", return_value="C:\\docs\\a.txt")
+    def test_windows_drive_letter_removed(self, *args):
+        self.assertEqual(self.storage._full_path("a.txt"), "/docs/a.txt")
 
 
 class DropboxFileTest(TestCase):
