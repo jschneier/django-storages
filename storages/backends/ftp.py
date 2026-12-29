@@ -29,6 +29,7 @@ from django.utils.deconstruct import deconstructible
 from django.utils.timezone import make_naive
 
 from storages.base import BaseStorage
+from storages.utils import get_available_overwrite_name
 from storages.utils import setting
 
 # Find the size and date, then take the rest as the name, since names can have spaces.
@@ -215,9 +216,6 @@ class FTPStorage(BaseStorage):
             raise FTPStorageException("Error when removing %s" % name)
 
     def exists(self, name):
-        if self.allow_overwrite:
-            return False
-
         self._start_connection()
         try:
             nlst = self._connection.nlst(os.path.dirname(name))
@@ -259,6 +257,11 @@ class FTPStorage(BaseStorage):
             raise FTPStorageException("Error getting modified time of %s" % name)
         modified = modified.replace(tzinfo=dt.timezone.utc)
         return modified if setting("USE_TZ") else make_naive(modified)
+
+    def get_available_name(self, name, max_length=None):
+        if self.allow_overwrite:
+            return get_available_overwrite_name(name, max_length)
+        return super().get_available_name(name, max_length)
 
     def url(self, name):
         if self.base_url is None:
