@@ -283,6 +283,13 @@ class GCloudStorageTests(GCloudTestCase):
             "2.txt" in files, """ "2.txt" not in files list "{}".""".format(files)
         )
 
+    def test_listdir_skips_folder_placeholder(self):
+        blobs = mock.MagicMock(prefixes=["some/path/"])
+        blobs.__iter__.return_value = [Blob("some/", None), Blob("some/2.txt", None)]
+        self.storage._bucket = mock.MagicMock()
+        self.storage._bucket.list_blobs.return_value = blobs
+        self.assertEqual(self.storage.listdir("some"), (["path"], ["2.txt"]))
+
     def test_size(self):
         size = 1234
 
