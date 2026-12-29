@@ -191,9 +191,19 @@ Settings
 
   A dict of kwarg options to send to the ``BlobServiceClient``. A partial list of options can be found
   `in the client docs <https://learn.microsoft.com/en-us/python/api/azure-storage-blob/azure.storage.blob.blobserviceclient?view=azure-python#keyword-only-parameters>`__.
+  Set ``account_url`` here if your storage account has a non-standard address.
 
   Additionally, this setting can be used to configure the client retry settings. To see how follow the
   `Python retry docs <https://learn.microsoft.com/en-us/azure/storage/blobs/storage-retry-policy-python>`__.
+
+  To find your requests in Azure's logs, send your own ID with each one. It's logged as ``ClientRequestId``::
+
+    def add_request_id(request):
+        request_id = get_request_id()  # Your own function
+        if request_id:
+            request.http_request.headers["x-ms-client-request-id"] = request_id
+
+    AZURE_CLIENT_OPTIONS = {"raw_request_hook": add_request_id}
 
 ``api_version`` or ``AZURE_API_VERSION``
 
@@ -257,3 +267,18 @@ You can specify these parameters by::
 
     az_storage = AzureStorage()
     az_url = az_storage.url(blob_name, parameters={'content_type': 'text/html;'})
+
+Upload URLs
+~~~~~~~~~~~
+
+To let a browser upload a file straight to the container, without going through your server, use ``mode`` to get a
+signed URL with write permission::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url("videos/clip.mp4", mode="w", expire=600)
+
+The upload must be a ``PUT`` request with the header ``x-ms-blob-type: BlockBlob``.
+
+The URL is for that exact name, so an existing file is replaced even if ``overwrite_files`` is ``False``. The storage
+account also needs a CORS rule that allows the upload.
