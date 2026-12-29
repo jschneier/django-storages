@@ -290,8 +290,7 @@ class GoogleCloudStorage(BaseStorage):
         dirs = []
 
         for blob in blobs:
-            # Skip the folder placeholder (e.g. "path/") that the Cloud Console
-            # creates: it is the folder itself, not a file inside it.
+            # Skip the empty object the Cloud Console creates for the folder itself
             if blob.name == name:
                 continue
             parts = blob.name.split("/")
