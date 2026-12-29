@@ -331,6 +331,7 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         super().__init__(**settings)
 
         check_location(self)
+        self._check_required("bucket_name", "AWS_STORAGE_BUCKET_NAME")
 
         if (self.access_key or self.secret_key) and self.session_profile:
             raise ImproperlyConfigured(

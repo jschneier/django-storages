@@ -26,6 +26,7 @@ from storages.utils import setting
 class SFTPStorage(ClosingContextManager, BaseStorage):
     def __init__(self, **settings):
         super().__init__(**settings)
+        self._check_required("host", "SFTP_STORAGE_HOST")
         self._ssh = None
         self._sftp = None
 

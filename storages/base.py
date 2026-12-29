@@ -1,3 +1,5 @@
+import warnings
+
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.storage import Storage
 
@@ -22,3 +24,11 @@ class BaseStorage(Storage):
 
     def get_default_settings(self):
         return {}
+
+    def _check_required(self, name, setting_name):
+        if not getattr(self, name):
+            warnings.warn(
+                "{}/{} is not set. This will be an error in a future version.".format(
+                    setting_name, name
+                )
+            )

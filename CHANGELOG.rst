@@ -9,7 +9,10 @@ General
 
 - Add support for Django 5.2, 6.0 and 6.1 (`#1520`_, `#1545`_, `#1572`_)
 - Add support for Python 3.13 and 3.14 (`#1545`_)
+- Add a warning when a required setting is missing: ``bucket_name`` for S3 and Google Cloud, ``azure_container`` or
+  ``account_name`` for Azure, and ``host`` for SFTP (`#1140`_)
 
+.. _#1140: https://github.com/jschneier/django-storages/issues/1140
 .. _#1520: https://github.com/jschneier/django-storages/pull/1520
 .. _#1545: https://github.com/jschneier/django-storages/pull/1545
 .. _#1572: https://github.com/jschneier/django-storages/pull/1572
