@@ -212,10 +212,12 @@ class FTPTest(TestCase):
             self.storage.exists("foo")
 
     @patch("ftplib.FTP", **{"return_value.nlst.return_value": ["foo", "foo2"]})
-    def test_exists_overwrite(self, mock_ftp):
-        with override_settings(FTP_ALLOW_OVERWRITE=True):
-            storage = ftp.FTPStorage(location=URL)
-            self.assertFalse(storage.exists("foo"))
+    def test_overwrite(self, mock_ftp):
+        storage = ftp.FTPStorage(location=URL, allow_overwrite=True)
+        self.assertTrue(storage.exists("foo"))
+        self.assertEqual(storage.get_available_name("foo"), "foo")
+        storage.delete("foo")
+        mock_ftp.return_value.delete.assert_called_once_with("foo")
 
     @patch(
         "ftplib.FTP",
