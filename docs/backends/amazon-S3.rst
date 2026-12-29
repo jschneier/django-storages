@@ -362,11 +362,15 @@ signed URL for a ``PUT`` request::
 Set ``signature_version`` to ``s3v4`` for this. URLs signed with the older version are rejected if the upload has a
 ``Content-Type`` header, which browsers usually add.
 
+Use ``parameters`` to set options of `put_object`_, such as ``ContentType``. The upload has to send the matching headers.
+
 The URL is for that exact name, so an existing file is replaced even if ``file_overwrite`` is ``False``. The bucket also
 needs a CORS configuration that allows the upload.
 
 Use a storage without ``custom_domain`` for this. With it, ``url()`` returns a link to that domain and ignores
 ``http_method``.
+
+.. _put_object: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/put_object.html
 
 .. _cloudfront-signed-url-header:
 

@@ -85,6 +85,8 @@ S3
 - Fix gzipped files being corrupted when served with ``FileResponse`` (`#1579`_)
 - Add ``querystring_auth`` to ``url()`` to choose whether a single URL is signed (`#1536`_)
 - Fix ``'``, ``(``, ``)``, ``!`` and ``*`` not being encoded in URLs when ``custom_domain`` is set (`#600`_)
+- Fix ``url()`` rejecting parameters that are valid for the ``http_method``, such as ``ContentType`` for ``PUT``
+  (`#1533`_)
 
 .. _#600: https://github.com/jschneier/django-storages/issues/600
 .. _#1598: https://github.com/jschneier/django-storages/pull/1598
@@ -92,6 +94,7 @@ S3
 .. _#1475: https://github.com/jschneier/django-storages/pull/1475
 .. _#1579: https://github.com/jschneier/django-storages/pull/1579
 .. _#1536: https://github.com/jschneier/django-storages/pull/1536
+.. _#1533: https://github.com/jschneier/django-storages/pull/1533
 
 SFTP
 ----
