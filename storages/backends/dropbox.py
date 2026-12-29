@@ -3,6 +3,7 @@
 # License: BSD
 
 import datetime as dt
+import os
 import warnings
 from io import BytesIO
 from shutil import copyfileobj
@@ -122,7 +123,9 @@ class DropboxStorage(BaseStorage):
     def _full_path(self, name):
         if name == "/":
             name = ""
-        return safe_join(self.root_path, name).replace("\\", "/")
+        # On Windows safe_join() adds a drive letter, which Dropbox doesn't accept
+        _drive, path = os.path.splitdrive(safe_join(self.root_path, name))
+        return path.replace("\\", "/")
 
     def delete(self, name):
         self.client.files_delete(self._full_path(name))

@@ -42,7 +42,9 @@ Dropbox
 -------
 
 - Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1233`_)
+- Fix the drive letter being added to file paths on Windows (`#1015`_)
 
+.. _#1015: https://github.com/jschneier/django-storages/pull/1015
 .. _#1233: https://github.com/jschneier/django-storages/issues/1233
 
 FTP
