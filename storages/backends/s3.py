@@ -515,6 +515,13 @@ class S3Storage(CompressStorageMixin, BaseStorage):
             )
         return session
 
+    def _get_bucket_name(self):
+        if not self.bucket_name:
+            raise ImproperlyConfigured(
+                "Set AWS_STORAGE_BUCKET_NAME or pass bucket_name to S3Storage."
+            )
+        return self.bucket_name
+
     @property
     def bucket(self):
         """
@@ -522,7 +529,8 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         create it.
         """
         if self._bucket is None:
-            self._bucket = self.connection.Bucket(self.bucket_name)
+            bucket_name = self._get_bucket_name()
+            self._bucket = self.connection.Bucket(bucket_name)
         return self._bucket
 
     def _normalize_name(self, name):
@@ -593,9 +601,10 @@ class S3Storage(CompressStorageMixin, BaseStorage):
     def exists(self, name):
         name = self._normalize_name(clean_name(name))
         params = _filter_download_params(self.get_object_parameters(name))
+        bucket_name = self._get_bucket_name()
         try:
             self.connection.meta.client.head_object(
-                Bucket=self.bucket_name, Key=name, **params
+                Bucket=bucket_name, Key=name, **params
             )
             return True
         except ClientError as err:
@@ -613,8 +622,9 @@ class S3Storage(CompressStorageMixin, BaseStorage):
 
         directories = []
         files = []
+        bucket_name = self._get_bucket_name()
         paginator = self.connection.meta.client.get_paginator("list_objects")
-        pages = paginator.paginate(Bucket=self.bucket_name, Delimiter="/", Prefix=path)
+        pages = paginator.paginate(Bucket=bucket_name, Delimiter="/", Prefix=path)
         for page in pages:
             directories += [
                 posixpath.relpath(entry["Prefix"], path)

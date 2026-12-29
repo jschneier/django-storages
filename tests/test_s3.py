@@ -40,6 +40,27 @@ class S3StorageTests(TestCase):
         self.storage._connections.connection = mock.MagicMock()
         self.storage._unsigned_connections.connection = mock.MagicMock()
 
+    @mock_aws
+    @override_settings(AWS_STORAGE_BUCKET_NAME=None)
+    def test_missing_bucket_name_on_url(self):
+        storage = s3.S3Storage()
+        with self.assertRaisesMessage(ImproperlyConfigured, "AWS_STORAGE_BUCKET_NAME"):
+            storage.url("file.txt")
+
+    def test_missing_bucket_name_on_exists(self):
+        self.storage.bucket_name = None
+        with self.assertRaisesMessage(ImproperlyConfigured, "AWS_STORAGE_BUCKET_NAME"):
+            self.storage.exists("file.txt")
+
+    def test_missing_bucket_name_on_listdir(self):
+        self.storage.bucket_name = ""
+        with self.assertRaisesMessage(ImproperlyConfigured, "AWS_STORAGE_BUCKET_NAME"):
+            self.storage.listdir("")
+
+    def test_custom_domain_url_without_bucket_name(self):
+        storage = s3.S3Storage(bucket_name=None, custom_domain="cdn.example.com")
+        self.assertEqual(storage.url("file.txt"), "https://cdn.example.com/file.txt")
+
     @mock.patch("boto3.Session")
     def test_s3_session(self, session):
         with override_settings(AWS_S3_SESSION_PROFILE="test_profile"):
