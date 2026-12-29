@@ -149,6 +149,10 @@ class AzureStorage(BaseStorage):
                 "future version."
             )
 
+        self._check_required("azure_container", "AZURE_CONTAINER")
+        if not self.connection_string and "account_url" not in self.client_options:
+            self._check_required("account_name", "AZURE_ACCOUNT_NAME")
+
     def get_default_settings(self):
         return {
             "account_name": setting("AZURE_ACCOUNT_NAME"),

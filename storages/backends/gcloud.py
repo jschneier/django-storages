@@ -114,6 +114,7 @@ class GoogleCloudStorage(BaseStorage):
         super().__init__(**settings)
 
         check_location(self)
+        self._check_required("bucket_name", "GS_BUCKET_NAME")
 
         self._bucket = None
         self._client = None
