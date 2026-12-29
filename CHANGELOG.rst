@@ -50,11 +50,12 @@ FTP
 
 - Fix ``listdir()`` and ``size()`` failing on names with spaces (`#602`_, `#1577`_)
 - Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1559`_)
-- Fix ``delete()`` doing nothing and ``exists()`` always returning ``False`` when ``allow_overwrite`` is ``True``
+- Fix ``delete()`` doing nothing and ``exists()`` always returning ``False`` when ``allow_overwrite`` is ``True`` (`#1616`_)
 
 .. _#602: https://github.com/jschneier/django-storages/issues/602
 .. _#1559: https://github.com/jschneier/django-storages/pull/1559
 .. _#1577: https://github.com/jschneier/django-storages/pull/1577
+.. _#1616: https://github.com/jschneier/django-storages/pull/1616
 
 Google Cloud
 ------------
