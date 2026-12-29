@@ -44,7 +44,7 @@ dependencies = [
 [project.optional-dependencies]
 azure = [
   "azure-core>=1.13",
-  "azure-storage-blob>=12",
+  "azure-storage-blob>=12.5",
 ]
 boto3 = [
   "boto3>=1.4.4",
