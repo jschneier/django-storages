@@ -44,12 +44,14 @@ well as the global value. Given the significant improvements provided by the new
 Authentication Settings
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-Several different methods of authentication are provided. In order of precedence they are:
+Several different methods of authentication are provided. Set only one of them:
 
-#. ``connection_string`` or ``AZURE_CONNECTION_STRING`` (see `Connection string docs <https://learn.microsoft.com/en-us/azure/storage/common/storage-configure-connection-string>`_)
-#. (``account_key`` or ``AZURE_ACCOUNT_KEY``) and (``account_name`` or ``AZURE_ACCOUNT_NAME``)
-#. ``token_credential`` or ``AZURE_TOKEN_CREDENTIAL`` with ``account_name`` or ``AZURE_ACCOUNT_NAME``
-#. ``sas_token`` or ``AZURE_SAS_TOKEN``
+- ``connection_string`` or ``AZURE_CONNECTION_STRING`` (see `Connection string docs <https://learn.microsoft.com/en-us/azure/storage/common/storage-configure-connection-string>`_)
+- (``account_key`` or ``AZURE_ACCOUNT_KEY``) and (``account_name`` or ``AZURE_ACCOUNT_NAME``)
+- ``token_credential`` or ``AZURE_TOKEN_CREDENTIAL`` with ``account_name`` or ``AZURE_ACCOUNT_NAME``
+- ``sas_token`` or ``AZURE_SAS_TOKEN``
+
+If ``AZURE_ACCOUNT_KEY`` is set for your other storages, add ``"account_key": None`` to the ``OPTIONS`` of a storage that uses a different method.
 
 Using Managed Identity
 ++++++++++++++++++++++

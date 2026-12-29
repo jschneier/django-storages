@@ -274,6 +274,10 @@ class AzureStorageTest(TestCase):
                 "https://test.blob.core.windows.net", credential=None
             )
 
+    def test_multiple_credentials_warns(self):
+        with self.assertWarnsMessage(UserWarning, "Set only one of"):
+            azure_storage.AzureStorage(account_key="key", token_credential="token")
+
     def test_container_client_params_account_key(self):
         storage = azure_storage.AzureStorage()
         storage.account_name = "foo_name"
