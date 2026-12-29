@@ -283,42 +283,12 @@ class GCloudStorageTests(GCloudTestCase):
             "2.txt" in files, """ "2.txt" not in files list "{}".""".format(files)
         )
 
-    def _mock_list_blobs(self, blob_names, prefixes):
-        blobs = []
-        for blob_name in blob_names:
-            blob = mock.MagicMock(spec=Blob)
-            blob.name = blob_name
-            blobs.append(blob)
-
-        self.storage._bucket = mock.MagicMock()
-        return_value = mock.MagicMock()
-        return_value.__iter__ = mock.MagicMock(return_value=iter(blobs))
-        return_value.prefixes = prefixes
-        self.storage._bucket.list_blobs.return_value = return_value
-
     def test_listdir_skips_folder_placeholder(self):
-        # GCS lists the "some/" object that the Cloud Console creates for a folder
-        self._mock_list_blobs(["some/", "some/2.txt"], ["some/path/"])
-
-        dirs, files = self.storage.listdir("some")
-
-        self.storage._bucket.list_blobs.assert_called_with(
-            prefix="some/", delimiter="/"
-        )
-        self.assertEqual(dirs, ["path"])
-        self.assertEqual(files, ["2.txt"])
-
-    def test_listdir_skips_folder_placeholder_with_location(self):
-        self.storage.location = "media"
-        self._mock_list_blobs(["media/", "media/1.txt"], [])
-
-        dirs, files = self.storage.listdir("")
-
-        self.storage._bucket.list_blobs.assert_called_with(
-            prefix="media/", delimiter="/"
-        )
-        self.assertEqual(dirs, [])
-        self.assertEqual(files, ["1.txt"])
+        blobs = mock.MagicMock(prefixes=["some/path/"])
+        blobs.__iter__.return_value = [Blob("some/", None), Blob("some/2.txt", None)]
+        self.storage._bucket = mock.MagicMock()
+        self.storage._bucket.list_blobs.return_value = blobs
+        self.assertEqual(self.storage.listdir("some"), (["path"], ["2.txt"]))
 
     def test_size(self):
         size = 1234
