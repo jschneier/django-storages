@@ -712,8 +712,10 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         params["Key"] = name
 
         connection = self.connection if querystring_auth else self.unsigned_connection
+        # Each method accepts different parameters, e.g. ContentType for PUT
+        client_method = "{}_object".format((http_method or "get").lower())
         url = connection.meta.client.generate_presigned_url(
-            "get_object", Params=params, ExpiresIn=expire, HttpMethod=http_method
+            client_method, Params=params, ExpiresIn=expire
         )
         return url
 
