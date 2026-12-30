@@ -6,8 +6,7 @@ This backend implements the Django File Storage API for Amazon Web Services's (A
 Installation
 ------------
 
-The backend is based on the boto3 library which must be installed; the minimum required version is 1.4.4 although
-we always recommend the most recent. Either add it to your requirements or use the optional ``s3`` extra e.g::
+The backend is based on the boto3 library, which the ``s3`` extra installs for you::
 
   pip install django-storages[s3]
 

@@ -105,6 +105,7 @@ S3
 - Fix ``'``, ``(``, ``)``, ``!`` and ``*`` not being encoded in URLs when ``custom_domain`` is set (`#600`_)
 - Fix ``url()`` rejecting parameters that are valid for the ``http_method``, such as ``ContentType`` for ``PUT``
   (`#1533`_)
+- Update the lower bound for ``boto3`` to 1.9.89, older versions did not work (`#1626`_)
 
 .. _#600: https://github.com/jschneier/django-storages/issues/600
 .. _#1598: https://github.com/jschneier/django-storages/pull/1598
@@ -113,6 +114,7 @@ S3
 .. _#1579: https://github.com/jschneier/django-storages/pull/1579
 .. _#1536: https://github.com/jschneier/django-storages/pull/1536
 .. _#1533: https://github.com/jschneier/django-storages/pull/1533
+.. _#1626: https://github.com/jschneier/django-storages/pull/1626
 
 SFTP
 ----
