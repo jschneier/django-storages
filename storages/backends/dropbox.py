@@ -45,8 +45,7 @@ class DropboxFile(File):
     def _get_file(self):
         if self._file is None:
             self._file = SpooledTemporaryFile()
-            # As dropbox==9.3.0, the client returns a tuple
-            # (dropbox.files.FileMetadata, requests.models.Response)
+            # Returns a tuple (dropbox.files.FileMetadata, requests.models.Response)
             _file_metadata, response = self._storage.client.files_download(self.name)
             if response.status_code == 200:
                 with BytesIO(response.content) as file_content:
