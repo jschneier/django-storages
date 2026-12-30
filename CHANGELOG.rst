@@ -105,6 +105,7 @@ S3
 - Fix ``'``, ``(``, ``)``, ``!`` and ``*`` not being encoded in URLs when ``custom_domain`` is set (`#600`_)
 - Fix ``url()`` rejecting parameters that are valid for the ``http_method``, such as ``ContentType`` for ``PUT``
   (`#1533`_)
+- Update the lower bound for ``boto3`` to 1.9.89, older versions did not work
 
 .. _#600: https://github.com/jschneier/django-storages/issues/600
 .. _#1598: https://github.com/jschneier/django-storages/pull/1598
