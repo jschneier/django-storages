@@ -257,7 +257,28 @@ class SFTPStorageFileTest(TestCase):
 
     def test_write(self):
         self.file.write(b"foo")
+        self.file.seek(0)
         self.assertEqual(self.file.file.read(), b"foo")
+
+    @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
+    def test_multiple_writes(self, mock_sftp):
+        uploaded = []
+        mock_sftp.putfo.side_effect = lambda fl, path: uploaded.append(fl.read())
+        self.file.write(b"foo")
+        self.file.write(b"bar")
+        self.file.close()
+        self.assertEqual(uploaded, [b"foobar"])
+
+    @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
+    def test_write_after_reopen(self, mock_sftp):
+        uploaded = []
+        mock_sftp.putfo.side_effect = lambda fl, path: uploaded.append(fl.read())
+        self.file.write(b"foo")
+        self.file.close()
+        self.file.open()
+        self.file.write(b"bar")
+        self.file.close()
+        self.assertEqual(uploaded, [b"foo", b"bar"])
 
     @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
     def test_close(self, mock_sftp):
