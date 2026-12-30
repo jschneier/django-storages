@@ -24,14 +24,14 @@ Azure
   and outside of ``location``. It returns the names of the files and folders directly inside the path again, like the
   other backends. Use ``list_all()`` to get every file. ``collectstatic --clear`` now only clears the top-level
   folder (`#1431`_, `#1542`_, `#1543`_)
-- Fix ``client_options`` being ignored when ``connection_string`` is set
+- Fix ``client_options`` being ignored when ``connection_string`` is set (`#1605`_)
 - Fix opening a missing file raising Azure's ``ResourceNotFoundError`` instead of ``FileNotFoundError``, which made the
   first ``collectstatic`` with a manifest storage fail (`#630`_, `#1358`_)
 - Fix signed URLs with a user delegation key failing when the server's clock is ahead of Azure's (`#1513`_)
 - Fix setting ``account_url`` in ``client_options`` raising an error (`#1539`_)
 - Fix signed URLs being blocked by Azure's SAS expiration policies by setting a start time (`#1529`_, `#1597`_)
 - Add a warning when more than one authentication method is set, e.g. ``account_key`` and ``token_credential`` (`#1479`_)
-- Update the lower bound for ``azure-storage-blob`` to 12.5, older versions did not work
+- Update the lower bound for ``azure-storage-blob`` to 12.5, older versions did not work (`#1624`_)
 
 .. _#1431: https://github.com/jschneier/django-storages/issues/1431
 .. _#1542: https://github.com/jschneier/django-storages/issues/1542
@@ -43,18 +43,21 @@ Azure
 .. _#1529: https://github.com/jschneier/django-storages/issues/1529
 .. _#1597: https://github.com/jschneier/django-storages/pull/1597
 .. _#1479: https://github.com/jschneier/django-storages/issues/1479
+.. _#1605: https://github.com/jschneier/django-storages/pull/1605
+.. _#1624: https://github.com/jschneier/django-storages/pull/1624
 
 Dropbox
 -------
 
-- Fix ``listdir()`` returning only part of large folders
+- Fix ``listdir()`` returning only part of large folders (`#1622`_)
 - Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1233`_)
 - Fix the drive letter being added to file paths on Windows (`#1015`_)
-- Fix installing a version of ``dropbox`` that no longer works, the minimum is now 12.0.2 (`#1519`_)
+- Update the lower bound for ``dropbox`` to 12.0.2, older versions no longer work (`#1519`_)
 
 .. _#1015: https://github.com/jschneier/django-storages/pull/1015
 .. _#1233: https://github.com/jschneier/django-storages/issues/1233
 .. _#1519: https://github.com/jschneier/django-storages/issues/1519
+.. _#1622: https://github.com/jschneier/django-storages/pull/1622
 
 FTP
 ---
@@ -72,7 +75,7 @@ Google Cloud
 ------------
 
 - Fix concurrent uploads overwriting each other when ``file_overwrite`` is ``False`` (`#1574`_)
-- Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper``
+- Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper`` (`#1603`_)
 - Add ``client_options/GS_CLIENT_OPTIONS`` to configure Google's storage ``Client`` (`#1580`_)
 - Fix ``listdir()`` returning an empty file name for folders created in the Cloud Console (`#1615`_)
 - Fix a regression in 1.14.6 where the backend didn't load with ``google-auth`` older than 2.26 (`#1499`_)
@@ -80,12 +83,16 @@ Google Cloud
 .. _#1499: https://github.com/jschneier/django-storages/issues/1499
 .. _#1574: https://github.com/jschneier/django-storages/pull/1574
 .. _#1580: https://github.com/jschneier/django-storages/pull/1580
+.. _#1603: https://github.com/jschneier/django-storages/pull/1603
 .. _#1615: https://github.com/jschneier/django-storages/pull/1615
 
 Libcloud
 --------
 
-- **Deprecated**: This backend will be removed in a future version, please use the S3, Google Cloud or Azure backend instead
+- **Deprecated**: This backend will be removed in a future version, please use the S3, Google Cloud or Azure backend
+  instead (`#1602`_)
+
+.. _#1602: https://github.com/jschneier/django-storages/pull/1602
 
 S3
 --
