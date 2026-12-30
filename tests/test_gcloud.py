@@ -704,3 +704,4 @@ class GoogleCloudGzipClientTests(GCloudTestCase):
         f = file._get_file()
 
         f.read()  # This should not fail
+        file.close()

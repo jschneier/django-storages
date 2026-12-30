@@ -895,7 +895,8 @@ class S3StorageTests(TestCase):
 
     def test_use_threads_false(self):
         with override_settings(AWS_S3_USE_THREADS=False):
-            storage = s3.S3Storage()
+            with self.assertWarnsMessage(DeprecationWarning, "AWS_S3_USE_THREADS"):
+                storage = s3.S3Storage()
             self.assertFalse(storage.transfer_config.use_threads)
 
     def test_transfer_config(self):
