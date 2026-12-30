@@ -701,7 +701,6 @@ class GoogleCloudGzipClientTests(GCloudTestCase):
         file.blob = blob
         blob.download_to_file = lambda f, checksum=None: f.write(b"No gzip")
         blob.content_encoding = "gzip"
-        f = file._get_file()
 
-        f.read()  # This should not fail
-        file.close()
+        with file._get_file() as f:
+            f.read()  # This should not fail
