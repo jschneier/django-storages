@@ -696,11 +696,10 @@ class GoogleCloudGzipClientTests(GCloudTestCase):
         Test reading a gzipped file decompresses content only once.
         """
         name = "test_storage_save.css"
-        file = GoogleCloudFile(name, "rb", self.storage)
         blob = mock.MagicMock()
-        file.blob = blob
         blob.download_to_file = lambda f, checksum=None: f.write(b"No gzip")
         blob.content_encoding = "gzip"
 
-        with file:
+        with GoogleCloudFile(name, "rb", self.storage) as file:
+            file.blob = blob
             file.read()  # This should not fail
