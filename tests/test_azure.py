@@ -1,4 +1,5 @@
 import datetime as dt
+import io
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest import mock
@@ -7,6 +8,7 @@ from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import BlobProperties
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.base import ContentFile
+from django.core.files.base import File
 from django.test import TestCase
 from django.test import override_settings
 from django.utils.timezone import make_aware
@@ -349,7 +351,7 @@ class AzureStorageTest(TestCase):
         Test saving a file
         """
         name = "test storage save.txt"
-        content = ContentFile("new content")
+        content = ContentFile(b"new content")
         with mock.patch("storages.backends.azure_storage.ContentSettings") as c_mocked:
             c_mocked.return_value = "content_settings_foo"
             self.assertEqual(self.storage.save(name, content), name)
@@ -364,6 +366,23 @@ class AzureStorageTest(TestCase):
             c_mocked.assert_called_once_with(
                 content_type="text/plain", content_encoding=None, cache_control=None
             )
+
+    def test_storage_save_text(self):
+        """
+        Test that text is uploaded as bytes
+        """
+        self.storage.save("text.txt", ContentFile("héllo"))
+        uploaded = self.storage._client.upload_blob.call_args[0][1]
+        self.assertEqual(uploaded.read(), "héllo".encode())
+
+    def test_storage_save_text_file_encoding(self):
+        """
+        Test that a text file is uploaded in its own encoding
+        """
+        content = io.TextIOWrapper(io.BytesIO("héllo".encode("latin-1")), "latin-1")
+        self.storage.save("text.txt", File(content))
+        uploaded = self.storage._client.upload_blob.call_args[0][1]
+        self.assertEqual(uploaded.read(), "héllo".encode("latin-1"))
 
     def test_storage_open_write(self):
         """

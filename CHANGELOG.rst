@@ -32,6 +32,7 @@ Azure
 - Fix setting ``account_url`` in ``client_options`` raising an error (`#1539`_)
 - Fix signed URLs being blocked by Azure's SAS expiration policies by setting a start time (`#1529`_, `#1597`_)
 - Add a warning when more than one authentication method is set, e.g. ``account_key`` and ``token_credential`` (`#1479`_)
+- Fix saving files with text content, e.g. ``ContentFile("text")``, raising a ``TypeError``
 - Update the lower bound for ``azure-storage-blob`` to 12.5, older versions did not work (`#1624`_)
 
 .. _#1431: https://github.com/jschneier/django-storages/issues/1431
