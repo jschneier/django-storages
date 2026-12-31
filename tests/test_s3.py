@@ -1257,6 +1257,21 @@ class S3StorageTestsWithMoto(TestCase):
             file.close()
         self.assertEqual(content_lines, [b"line1\n", b"line2\r\n", b"more\r", b"text"])
 
+    def test_writelines(self):
+        for mode, lines in (
+            ("wb", [b"line1\n", b"line2\n"]),
+            ("w", ["line1\n", "line2\n"]),
+        ):
+            with self.subTest(mode=mode):
+                name = f"writelines_{mode}.txt"
+                with self.storage.open(name, mode) as file:
+                    file.writelines(lines)
+
+                self.assertEqual(
+                    b"line1\nline2\n",
+                    self.bucket.Object(name).get()["Body"].read(),
+                )
+
     def test_reopening_change_modes(self):
         name = "test_reopening_change_modes.txt"
         self.storage.save(name, io.BytesIO(b"line1\nline2\n"))

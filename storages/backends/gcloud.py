@@ -91,6 +91,10 @@ class GoogleCloudFile(CompressedFileMixin, File):
         self._is_dirty = True
         return super().write(to_bytes(content))
 
+    def writelines(self, lines):
+        for line in lines:
+            self.write(line)
+
     def close(self):
         if self._file is not None:
             if self._is_dirty:
