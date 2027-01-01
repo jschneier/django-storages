@@ -11,6 +11,8 @@ General
 - Add support for Python 3.13, 3.14 and 3.15 (`#1545`_, `#1628`_)
 - Add a warning when a required setting is missing: ``bucket_name`` for S3 and Google Cloud, ``azure_container`` or
   ``account_name`` for Azure, and ``host`` for SFTP (`#1140`_)
+- Fix ``clean_name()`` not normalizing Windows-style paths containing ``.`` or ``..`` components, which left them in
+  object names, e.g. ``a\..\b`` became ``a/../b`` instead of ``b``
 
 .. _#1140: https://github.com/jschneier/django-storages/issues/1140
 .. _#1520: https://github.com/jschneier/django-storages/pull/1520
