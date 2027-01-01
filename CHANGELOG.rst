@@ -67,12 +67,14 @@ FTP
 - Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1559`_)
 - Fix ``delete()`` doing nothing and ``exists()`` always returning ``False`` when ``allow_overwrite`` is ``True`` (`#1616`_)
 - Fix repeated ``write()`` calls on an open file keeping only the last chunk (`#1629`_)
+- Fix files being saved in the wrong folder after a failed read or write (`#1637`_)
 
 .. _#602: https://github.com/jschneier/django-storages/issues/602
 .. _#1559: https://github.com/jschneier/django-storages/pull/1559
 .. _#1577: https://github.com/jschneier/django-storages/pull/1577
 .. _#1616: https://github.com/jschneier/django-storages/pull/1616
 .. _#1629: https://github.com/jschneier/django-storages/pull/1629
+.. _#1637: https://github.com/jschneier/django-storages/pull/1637
 
 Google Cloud
 ------------
