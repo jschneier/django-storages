@@ -40,6 +40,17 @@ class FTPTest(TestCase):
     def setUp(self):
         self.storage = ftp.FTPStorage(location=URL)
 
+    @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
+    def test_new_connection_after_error(self, mock_ftp):
+        mock_ftp.return_value.retrbinary.side_effect = ftplib.error_perm
+        mock_ftp.return_value.storbinary.side_effect = ftplib.error_perm
+        with self.assertRaises(ftp.FTPStorageException):
+            self.storage.open("a/b.txt").read()
+        with self.assertRaises(ftp.FTPStorageException):
+            self.storage.save("a/b.txt", File(io.BytesIO(b"foo")))
+        self.storage.exists("a/b.txt")
+        self.assertEqual(mock_ftp.call_count, 3)
+
     def test_init_no_location(self):
         with self.assertRaises(ImproperlyConfigured):
             ftp.FTPStorage()
