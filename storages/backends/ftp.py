@@ -196,7 +196,8 @@ class FTPStorage(BaseStorage):
             files = {}
             for line in lines:
                 match = UNIX_LIST_PATTERN.match(line)
-                if match is None:
+                # Some servers also list the folder itself and its parent
+                if match is None or match["name"] in (".", ".."):
                     continue
                 if match["type"] == "d":
                     dirs[match["name"]] = 0
@@ -225,6 +226,8 @@ class FTPStorage(BaseStorage):
 
     def exists(self, name):
         self._start_connection()
+        if not name:  # the location itself, connecting fails if it is missing
+            return True
         try:
             nlst = self._connection.nlst(os.path.dirname(name))
             if name in nlst or os.path.basename(name) in nlst:

@@ -207,6 +207,17 @@ class FTPTest(TestCase):
         )
         self.assertEqual(self.storage.size("docs/annual report.pdf"), 1024)
 
+    @patch("ftplib.FTP")
+    def test_listdir_dot_entries(self, mock_ftp):
+        lines = [
+            "drwxr-xr-x 3 ftp ftp 4096 Jul 27 09:46 .",
+            "drwxr-xr-x 3 ftp ftp 4096 Jul 27 09:46 ..",
+            "drwxr-xr-x 2 ftp ftp 4096 Jul 27 09:46 css",
+            "-rw-r--r-- 1 ftp ftp 1024 Jul 27 09:46 .htaccess",
+        ]
+        mock_ftp.return_value.retrlines = lambda cmd, func: list(map(func, lines))
+        self.assertEqual(self.storage.listdir(""), (["css"], [".htaccess"]))
+
     @patch("ftplib.FTP", **{"return_value.retrlines.side_effect": IOError()})
     def test_listdir_error(self, mock_ftp):
         with self.assertRaises(ftp.FTPStorageException):
@@ -216,6 +227,10 @@ class FTPTest(TestCase):
     def test_exists(self, mock_ftp):
         self.assertTrue(self.storage.exists("foo"))
         self.assertFalse(self.storage.exists("bar"))
+
+    @patch("ftplib.FTP", **{"return_value.nlst.return_value": ["foo", "foo2"]})
+    def test_exists_root(self, mock_ftp):
+        self.assertTrue(self.storage.exists(""))
 
     @patch("ftplib.FTP", **{"return_value.nlst.side_effect": IOError()})
     def test_exists_error(self, mock_ftp):
