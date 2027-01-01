@@ -323,7 +323,7 @@ class AzureStorageTest(TestCase):
 
     def test_connection_string_can_have_missing(self):
         storage = azure_storage.AzureStorage(
-            connection_string="AccountKey=abc;Foobar=xyz;"
+            account_name=None, connection_string="AccountKey=abc;Foobar=xyz;"
         )
         self.assertEqual(storage.account_key, "abc")
         self.assertIsNone(storage.account_name)
