@@ -52,6 +52,27 @@ class SFTPStorageTest(TestCase):
             storage._connect()
         mock_ssh.return_value.close.assert_called_once_with()
 
+    @patch("paramiko.SSHClient")
+    def test_reconnect_after_close(self, mock_ssh):
+        with self.storage:
+            self.storage.exists("foo")
+        self.storage.exists("foo")
+        self.assertEqual(mock_ssh.call_count, 2)
+
+    @patch("paramiko.SSHClient")
+    def test_reconnect_after_failed_connection(self, mock_ssh):
+        up, down = MagicMock(), MagicMock()
+        down.connect.side_effect = paramiko.SSHException
+        down.get_transport.return_value = None
+        mock_ssh.side_effect = [up, down, up]
+
+        self.assertTrue(self.storage.exists("foo"))
+        up.get_transport.return_value.is_active.return_value = False
+        with self.assertRaises(paramiko.SSHException):
+            self.storage.exists("foo")
+        down.close.assert_called_once_with()
+        self.assertTrue(self.storage.exists("foo"))
+
     def test_open(self):
         file_ = self.storage._open("foo")
         self.assertIsInstance(file_, sftpstorage.SFTPStorageFile)
