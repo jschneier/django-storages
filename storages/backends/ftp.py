@@ -301,13 +301,17 @@ class FTPStorageFile(File):
     def write(self, content):
         if "w" not in self._mode:
             raise AttributeError("File was opened for read-only access.")
-        self.file = io.BytesIO(content)
+        if not self._is_dirty:
+            self.file = io.BytesIO()
+        self.file.write(content)
         self._is_dirty = True
         self._is_read = True
 
     def close(self):
         if self._is_dirty:
             self._storage._start_connection()
+            self.file.seek(0)
             self._storage._put_file(self.name, self)
             self._storage.disconnect()
+            self._is_dirty = False
         self.file.close()

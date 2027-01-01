@@ -292,6 +292,18 @@ class FTPStorageFileTest(TestCase):
         self.assertEqual(file_.file.read(), b"foo")
 
     @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
+    def test_multiple_writes(self, mock_ftp):
+        uploaded = []
+        mock_ftp.return_value.storbinary.side_effect = lambda cmd, fp, blocksize: (
+            uploaded.append(fp.read())
+        )
+        file_ = ftp.FTPStorageFile("fi", self.storage, "wb")
+        file_.write(b"foo")
+        file_.write(b"bar")
+        file_.close()
+        self.assertEqual(uploaded, [b"foobar"])
+
+    @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
     @patch("storages.backends.ftp.FTPStorage._read", return_value=io.BytesIO(b"foo"))
     def test_close(self, mock_ftp, mock_storage):
         file_ = ftp.FTPStorageFile("fi", self.storage, "wb")

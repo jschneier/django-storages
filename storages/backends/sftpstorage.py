@@ -231,7 +231,9 @@ class SFTPStorageFile(File):
     def write(self, content):
         if "w" not in self.mode:
             raise AttributeError("File was opened for read-only access.")
-        self.file = io.BytesIO(content)
+        if not self._is_dirty:
+            self.file = io.BytesIO()
+        self.file.write(content)
         self._is_dirty = True
         self._is_read = True
 
@@ -246,4 +248,5 @@ class SFTPStorageFile(File):
     def close(self):
         if self._is_dirty:
             self._storage._save(self.name, self)
+            self._is_dirty = False
         self.file.close()
