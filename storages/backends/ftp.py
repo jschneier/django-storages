@@ -125,6 +125,11 @@ class FTPStorage(BaseStorage):
         self._connection.quit()
         self._connection = None
 
+    def _drop_connection(self):
+        # After an error we may be in another folder, so connect again next time
+        self._connection.close()
+        self._connection = None
+
     def _mkremdirs(self, path):
         pwd = self._connection.pwd()
         path_splitted = path.split(os.path.sep)
@@ -136,6 +141,7 @@ class FTPStorage(BaseStorage):
                     self._connection.mkd(path_part)
                     self._connection.cwd(path_part)
                 except ftplib.all_errors:
+                    self._drop_connection()
                     raise FTPStorageException("Cannot create directory chain %s" % path)
         self._connection.cwd(pwd)
 
@@ -152,6 +158,7 @@ class FTPStorage(BaseStorage):
             )
             self._connection.cwd(pwd)
         except ftplib.all_errors:
+            self._drop_connection()
             raise FTPStorageException("Error writing file %s" % name)
 
     def _open(self, name, mode="rb"):
@@ -170,6 +177,7 @@ class FTPStorage(BaseStorage):
             memory_file.seek(0)
             return memory_file
         except ftplib.all_errors:
+            self._drop_connection()
             raise FTPStorageException("Error reading file %s" % name)
 
     def _save(self, name, content):
