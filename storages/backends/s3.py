@@ -242,6 +242,10 @@ class S3File(CompressedFileMixin, File):
         self._raw_bytes_written += len(bstr)
         return super().write(bstr)
 
+    def writelines(self, lines):
+        for line in lines:
+            self.write(line)
+
     @property
     def _buffer_file_size(self):
         pos = self.file.tell()

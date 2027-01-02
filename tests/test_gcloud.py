@@ -105,6 +105,15 @@ class GCloudStorageTests(GCloudTestCase):
             predefined_acl="projectPrivate",
         )
 
+    def test_open_writelines(self):
+        f = self.storage.open(self.filename, "wb")
+        f.writelines([b"line1\n", b"line2\n"])
+        f.seek(0)
+        self.assertEqual(f.file.read(), b"line1\nline2\n")
+        f.close()
+
+        f.blob.upload_from_file.assert_called_once()
+
     def test_open_write_closed_again(self):
         f = self.storage.open(self.filename, "wb")
         f.write("content")

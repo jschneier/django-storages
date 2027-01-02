@@ -385,6 +385,15 @@ class AzureStorageTest(TestCase):
             overwrite=True,
         )
 
+    def test_storage_open_writelines(self):
+        file = self.storage.open("writelines.txt", "wb")
+        file.writelines([b"line1\n", b"line2\n"])
+        file.seek(0)
+        self.assertEqual(file.file.read(), b"line1\nline2\n")
+        file.close()
+
+        self.storage._client.upload_blob.assert_called_once()
+
     def test_storage_open_missing_file(self):
         self.storage._client.download_blob.side_effect = ResourceNotFoundError()
         with self.assertRaises(FileNotFoundError):
