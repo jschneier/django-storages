@@ -275,6 +275,30 @@ class SFTPStorageFileTest(TestCase):
     def test_read(self, mock_sftp):
         self.assertEqual(self.file.read(), b"foo")
         self.assertTrue(mock_sftp.open.called)
+        mock_sftp.open.return_value.prefetch.assert_not_called()
+
+    @override_settings(SFTP_STORAGE_PREFETCH=True)
+    @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
+    def test_prefetch_on_first_read(self, mock_sftp):
+        remote = mock_sftp.open.return_value
+        remote.read.side_effect = [b"fo", b"o"]
+        with sftpstorage.SFTPStorage().open("foo") as file_:
+            mock_sftp.open.assert_not_called()
+            self.assertEqual(file_.read(2), b"fo")
+            self.assertEqual(file_.read(), b"o")
+        self.assertEqual(
+            remote.method_calls,
+            [call.prefetch(), call.read(2), call.read(None), call.close()],
+        )
+
+    @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
+    def test_prefetch_error_closes_file(self, mock_sftp):
+        remote = mock_sftp.open.return_value
+        remote.prefetch.side_effect = OSError("stat failed")
+        with sftpstorage.SFTPStorage(prefetch=True).open("foo") as file_:
+            with self.assertRaisesRegex(OSError, "stat failed"):
+                file_.read()
+            remote.close.assert_called_once_with()
 
     def test_write(self):
         self.file.write(b"foo")

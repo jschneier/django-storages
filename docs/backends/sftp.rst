@@ -63,6 +63,15 @@ Settings
   arguments to ``paramiko.SSHClient().connect()`` (do not include hostname here).
   See `paramiko SSHClient.connect() documentation`_ for details
 
+``prefetch`` or ``SFTP_STORAGE_PREFETCH``
+
+  Default: ``False``
+
+  Set to ``True`` to call Paramiko's ``SFTPFile.prefetch()`` on the first read.
+  This can speed up large downloads over high-latency connections by requesting
+  multiple blocks in advance. Paramiko looks up the file size and can buffer
+  the rest of the file even if you only read a few bytes.
+
 ``interactive`` or ``SFTP_STORAGE_INTERACTIVE``
 
   Default: ``False``

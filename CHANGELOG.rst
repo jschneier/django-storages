@@ -128,10 +128,13 @@ SFTP
   (`#1583`_)
 - Fix repeated ``write()`` calls on an open file keeping only the last chunk (`#1629`_)
 - Fix reconnecting after a failed connection (`#1638`_)
+- Add ``prefetch`` (``SFTP_STORAGE_PREFETCH``) to let Paramiko read ahead on large downloads.
+  It is disabled by default (`#1006`_)
 
 .. _#1583: https://github.com/jschneier/django-storages/pull/1583
 .. _#1629: https://github.com/jschneier/django-storages/pull/1629
 .. _#1638: https://github.com/jschneier/django-storages/pull/1638
+.. _#1006: https://github.com/jschneier/django-storages/issues/1006
 
 
 1.14.6 (2025-04-01)

@@ -34,6 +34,7 @@ class SFTPStorage(ClosingContextManager, BaseStorage):
         return {
             "host": setting("SFTP_STORAGE_HOST"),
             "params": setting("SFTP_STORAGE_PARAMS", {}),
+            "prefetch": setting("SFTP_STORAGE_PREFETCH", False),
             "interactive": setting("SFTP_STORAGE_INTERACTIVE", False),
             "file_mode": setting("SFTP_STORAGE_FILE_MODE"),
             "dir_mode": setting("SFTP_STORAGE_DIR_MODE"),
@@ -100,7 +101,14 @@ class SFTPStorage(ClosingContextManager, BaseStorage):
 
     def _read(self, name):
         remote_path = self._remote_path(name)
-        return self.sftp.open(remote_path, "rb")
+        remote_file = self.sftp.open(remote_path, "rb")
+        if self.prefetch:
+            try:
+                remote_file.prefetch()
+            except Exception:
+                remote_file.close()
+                raise
+        return remote_file
 
     def _chown(self, path, uid=None, gid=None):
         """Set uid and/or gid for file at path."""
