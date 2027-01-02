@@ -44,6 +44,9 @@ Settings
 
   Format as a url like ``"{scheme}://{user}:{passwd}@{host}:{port}/{path}"``. Supports both FTP and FTPS connections via scheme.
 
+  The path starts at the folder you are in after logging in. Leave out ``/{path}`` to use that folder itself. ``/`` is the
+  top folder of the server, and ``//var/media`` is a path that starts there.
+
   To keep uploads and static files apart, give each its own ``location`` with a different ``{path}``. The folders must already exist.
 
 ``allow_overwrite`` or ``FTP_ALLOW_OVERWRITE``

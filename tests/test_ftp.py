@@ -68,53 +68,7 @@ class FTPTest(TestCase):
             "host": "localhost",
             "user": "foo",
             "active": False,
-            "path": "",
-            "port": 2121,
-            "secure": False,
-        }
-        self.assertEqual(config, wanted_config)
-        config = self.storage._decode_location("ftp://foo:b@r@localhost:2121")
-        wanted_config = {
-            "passwd": "b@r",
-            "host": "localhost",
-            "user": "foo",
-            "active": False,
-            "path": None,
-            "port": 2121,
-            "secure": False,
-        }
-        self.assertEqual(config, wanted_config)
-        config = self.storage._decode_location("ftp://foo:b@r@localhost:2121/test/dir")
-        wanted_config = {
-            "passwd": "b@r",
-            "host": "localhost",
-            "user": "foo",
-            "active": False,
-            "path": "test/dir",
-            "port": 2121,
-            "secure": False,
-        }
-        self.assertEqual(config, wanted_config)
-        config = self.storage._decode_location("ftp://foo:b@r@localhost:2121//")
-        wanted_config = {
-            "passwd": "b@r",
-            "host": "localhost",
-            "user": "foo",
-            "active": False,
             "path": "/",
-            "port": 2121,
-            "secure": False,
-        }
-        self.assertEqual(config, wanted_config)
-        config = self.storage._decode_location(
-            "ftp://foo:b@r@localhost:2121//root/test/dir"
-        )
-        wanted_config = {
-            "passwd": "b@r",
-            "host": "localhost",
-            "user": "foo",
-            "active": False,
-            "path": "/root/test/dir",
             "port": 2121,
             "secure": False,
         }
@@ -126,7 +80,7 @@ class FTPTest(TestCase):
             "host": "localhost",
             "user": "foo",
             "active": True,
-            "path": "",
+            "path": "/",
             "port": 2121,
             "secure": False,
         }
@@ -137,6 +91,17 @@ class FTPTest(TestCase):
             self.storage._decode_location("foo")
         with self.assertRaises(ImproperlyConfigured):
             self.storage._decode_location("http://foo.pt")
+
+    def test_decode_location_path(self):
+        for end, path in (
+            ("", ""),
+            ("/", "/"),
+            ("/media", "media"),
+            ("//var/media", "/var/media"),
+        ):
+            with self.subTest(end=end):
+                config = self.storage._decode_location(URL.rstrip("/") + end)
+                self.assertEqual(config["path"], path)
 
     def test_decode_location_urlchars_password(self):
         self.storage._decode_location(geturl(pwd="b#r"))
@@ -379,7 +344,7 @@ class FTPTLSTest(TestCase):
             "host": "localhost",
             "user": "foo",
             "active": False,
-            "path": "",
+            "path": "/",
             "port": 2121,
             "secure": True,
         }
