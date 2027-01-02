@@ -77,13 +77,19 @@ class SFTPStorage(ClosingContextManager, BaseStorage):
     def close(self):
         if self._ssh is None:
             return
+        self._sftp = None
         self._ssh.close()
+        self._ssh = None
 
     @property
     def sftp(self):
         """Lazy SFTP connection"""
         if not self._sftp or not self._ssh.get_transport().is_active():
-            self._connect()
+            try:
+                self._connect()
+            except Exception:
+                self.close()
+                raise
         return self._sftp
 
     def _remote_path(self, name):

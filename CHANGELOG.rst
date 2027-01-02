@@ -127,9 +127,11 @@ SFTP
 - Fix saving raising ``RecursionError`` when ``root_path`` is not set, or is a relative path that does not exist yet
   (`#1583`_)
 - Fix repeated ``write()`` calls on an open file keeping only the last chunk (`#1629`_)
+- Fix reconnecting after a failed connection (`#1638`_)
 
 .. _#1583: https://github.com/jschneier/django-storages/pull/1583
 .. _#1629: https://github.com/jschneier/django-storages/pull/1629
+.. _#1638: https://github.com/jschneier/django-storages/pull/1638
 
 
 1.14.6 (2025-04-01)
