@@ -1,10 +1,13 @@
+import io
 import os
 import pathlib
 import posixpath
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import SuspiciousFileOperation
 from django.core.files.utils import FileProxyMixin
+from django.core.files.utils import validate_file_name
 from django.utils.encoding import force_bytes
 
 
@@ -119,6 +122,34 @@ def lookup_env(names):
             return value
 
 
+def get_available_overwrite_name(name, max_length):
+    # This is adapted from Django, and will be removed once
+    # Django 5.1 is the lowest supported version
+    dir_name, file_name = os.path.split(name)
+    if ".." in pathlib.PurePath(dir_name).parts:
+        raise SuspiciousFileOperation(
+            "Detected path traversal attempt in '%s'" % dir_name
+        )
+    validate_file_name(file_name, allow_relative_path=True)
+
+    if max_length is None or len(name) <= max_length:
+        return name
+
+    file_root, file_ext = os.path.splitext(file_name)
+    truncation = len(name) - max_length
+
+    file_root = file_root[:-truncation]
+    if not file_root:
+        raise SuspiciousFileOperation(
+            'Storage tried to truncate away entire filename "%s". '
+            "Please make sure that the corresponding file field "
+            'allows sufficient "max_length".' % name
+        )
+    name = os.path.join(dir_name, "{}{}".format(file_root, file_ext))
+    validate_file_name(name, allow_relative_path=True)
+    return name
+
+
 def is_seekable(file_object):
     return not hasattr(file_object, "seekable") or file_object.seekable()
 
@@ -135,8 +166,18 @@ class ReadBytesWrapper(FileProxyMixin):
             If not provided will default to file.encoding, of if that's not available,
             to utf-8.
         """
-        self.file = file
+        self._source = file
         self._encoding = encoding or getattr(file, "encoding", None) or "utf-8"
+
+        # seek() and tell() count characters in a text file, but uploads need bytes, so
+        # encode text up front. read(0) shows which it is without consuming anything.
+        if isinstance(file.read(0), bytes):
+            self.file = file
+        else:
+            content = file.read()
+            if not isinstance(content, bytes):
+                content = content.encode(self._encoding)
+            self.file = io.BytesIO(content)
 
     def read(self, *args, **kwargs):
         content = self.file.read(*args, **kwargs)
@@ -147,6 +188,8 @@ class ReadBytesWrapper(FileProxyMixin):
 
     def close(self):
         self.file.close()
+        if self.file is not self._source:
+            self._source.close()
 
     def readable(self):
         return True

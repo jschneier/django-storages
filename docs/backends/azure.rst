@@ -44,12 +44,14 @@ well as the global value. Given the significant improvements provided by the new
 Authentication Settings
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-Several different methods of authentication are provided. In order of precedence they are:
+Several different methods of authentication are provided. Set only one of them:
 
-#. ``connection_string`` or ``AZURE_CONNECTION_STRING`` (see `Connection string docs <https://azure.microsoft.com/documentation/articles/storage-configure-connection-string/>`_)
-#. (``account_key`` or ``AZURE_ACCOUNT_KEY``) and (``account_name`` or ``AZURE_ACCOUNT_NAME``)
-#. ``token_credential`` or ``AZURE_TOKEN_CREDENTIAL`` with ``account_name`` or ``AZURE_ACCOUNT_NAME``
-#. ``sas_token`` or ``AZURE_SAS_TOKEN``
+- ``connection_string`` or ``AZURE_CONNECTION_STRING`` (see `Connection string docs <https://learn.microsoft.com/en-us/azure/storage/common/storage-configure-connection-string>`_)
+- (``account_key`` or ``AZURE_ACCOUNT_KEY``) and (``account_name`` or ``AZURE_ACCOUNT_NAME``)
+- ``token_credential`` or ``AZURE_TOKEN_CREDENTIAL`` with ``account_name`` or ``AZURE_ACCOUNT_NAME``
+- ``sas_token`` or ``AZURE_SAS_TOKEN``
+
+If ``AZURE_ACCOUNT_KEY`` is set for your other storages, add ``"account_key": None`` to the ``OPTIONS`` of a storage that uses a different method.
 
 Using Managed Identity
 ++++++++++++++++++++++
@@ -123,7 +125,7 @@ Settings
 
   Global connection timeout in seconds.
 
-``max_memory`` size ``AZURE_BLOB_MAX_MEMORY_SIZE``
+``max_memory_size`` or ``AZURE_BLOB_MAX_MEMORY_SIZE``
 
   Default: ``2*1024*1024`` i.e ``2MB``
 
@@ -185,9 +187,31 @@ Settings
 
   This is a Python ``dict`` and the possible parameters are: ``content_type``, ``content_encoding``, ``content_language``, ``content_disposition``, ``cache_control``, and ``content_md5``.
 
+``client_options`` or ``AZURE_CLIENT_OPTIONS``
+
+  Default: ``{}``
+
+  A dict of kwarg options to send to the ``BlobServiceClient``. A partial list of options can be found
+  `in the client docs <https://learn.microsoft.com/en-us/python/api/azure-storage-blob/azure.storage.blob.blobserviceclient?view=azure-python#keyword-only-parameters>`__.
+  Set ``account_url`` here if your storage account has a non-standard address.
+
+  Additionally, this setting can be used to configure the client retry settings. To see how follow the
+  `Python retry docs <https://learn.microsoft.com/en-us/azure/storage/blobs/storage-retry-policy-python>`__.
+
+  To find your requests in Azure's logs, send your own ID with each one. It's logged as ``ClientRequestId``::
+
+    def add_request_id(request):
+        request_id = get_request_id()  # Your own function
+        if request_id:
+            request.http_request.headers["x-ms-client-request-id"] = request_id
+
+    AZURE_CLIENT_OPTIONS = {"raw_request_hook": add_request_id}
+
 ``api_version`` or ``AZURE_API_VERSION``
 
   Default: ``None``
+
+  **Note: This option is deprecated. Use client_options/AZURE_CLIENT_OPTIONS instead.**
 
   The Azure Storage API version to use. Default value is the most recent service version that is compatible with the current SDK.
   Setting to an older version may result in reduced feature compatibility.
@@ -245,3 +269,18 @@ You can specify these parameters by::
 
     az_storage = AzureStorage()
     az_url = az_storage.url(blob_name, parameters={'content_type': 'text/html;'})
+
+Upload URLs
+~~~~~~~~~~~
+
+To let a browser upload a file straight to the container, without going through your server, use ``mode`` to get a
+signed URL with write permission::
+
+    from django.core.files.storage import default_storage
+
+    default_storage.url("videos/clip.mp4", mode="w", expire=600)
+
+The upload must be a ``PUT`` request with the header ``x-ms-blob-type: BlockBlob``.
+
+The URL is for that exact name, so an existing file is replaced even if ``overwrite_files`` is ``False``. The storage
+account also needs a CORS rule that allows the upload.

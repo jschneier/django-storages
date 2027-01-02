@@ -3,6 +3,7 @@ import os
 import socket
 import stat
 from unittest.mock import MagicMock
+from unittest.mock import call
 from unittest.mock import patch
 
 import paramiko
@@ -51,6 +52,27 @@ class SFTPStorageTest(TestCase):
             storage._connect()
         mock_ssh.return_value.close.assert_called_once_with()
 
+    @patch("paramiko.SSHClient")
+    def test_reconnect_after_close(self, mock_ssh):
+        with self.storage:
+            self.storage.exists("foo")
+        self.storage.exists("foo")
+        self.assertEqual(mock_ssh.call_count, 2)
+
+    @patch("paramiko.SSHClient")
+    def test_reconnect_after_failed_connection(self, mock_ssh):
+        up, down = MagicMock(), MagicMock()
+        down.connect.side_effect = paramiko.SSHException
+        down.get_transport.return_value = None
+        mock_ssh.side_effect = [up, down, up]
+
+        self.assertTrue(self.storage.exists("foo"))
+        up.get_transport.return_value.is_active.return_value = False
+        with self.assertRaises(paramiko.SSHException):
+            self.storage.exists("foo")
+        down.close.assert_called_once_with()
+        self.assertTrue(self.storage.exists("foo"))
+
     def test_open(self):
         file_ = self.storage._open("foo")
         self.assertIsInstance(file_, sftpstorage.SFTPStorageFile)
@@ -78,6 +100,14 @@ class SFTPStorageTest(TestCase):
         self.storage._mkdir("bar/foo")
         self.assertEqual(mock_sftp.mkdir.call_args_list[0][0], ("bar",))
         self.assertEqual(mock_sftp.mkdir.call_args_list[1][0], ("bar/foo",))
+
+    @patch(
+        "storages.backends.sftpstorage.SFTPStorage.sftp",
+        **{"stat.side_effect": FileNotFoundError()},
+    )
+    def test_mkdir_no_existing_parent(self, mock_sftp):
+        self.storage._mkdir("bar/foo")
+        self.assertEqual(mock_sftp.mkdir.call_args_list, [call("bar"), call("bar/foo")])
 
     @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
     def test_save(self, mock_sftp):
@@ -248,7 +278,28 @@ class SFTPStorageFileTest(TestCase):
 
     def test_write(self):
         self.file.write(b"foo")
+        self.file.seek(0)
         self.assertEqual(self.file.file.read(), b"foo")
+
+    @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
+    def test_multiple_writes(self, mock_sftp):
+        uploaded = []
+        mock_sftp.putfo.side_effect = lambda fl, path: uploaded.append(fl.read())
+        self.file.write(b"foo")
+        self.file.write(b"bar")
+        self.file.close()
+        self.assertEqual(uploaded, [b"foobar"])
+
+    @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
+    def test_write_after_reopen(self, mock_sftp):
+        uploaded = []
+        mock_sftp.putfo.side_effect = lambda fl, path: uploaded.append(fl.read())
+        self.file.write(b"foo")
+        self.file.close()
+        self.file.open()
+        self.file.write(b"bar")
+        self.file.close()
+        self.assertEqual(uploaded, [b"foo", b"bar"])
 
     @patch("storages.backends.sftpstorage.SFTPStorage.sftp")
     def test_close(self, mock_sftp):

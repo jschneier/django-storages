@@ -4,17 +4,17 @@ import os
 import posixpath
 import tempfile
 import threading
+import urllib.parse
 import warnings
 from datetime import datetime
 from datetime import timedelta
-from urllib.parse import urlencode
+from gzip import GzipFile
 
 from django.contrib.staticfiles.storage import ManifestFilesMixin
 from django.core.exceptions import ImproperlyConfigured
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.base import File
 from django.utils.deconstruct import deconstructible
-from django.utils.encoding import filepath_to_uri
 from django.utils.timezone import make_naive
 
 from storages.base import BaseStorage
@@ -23,6 +23,7 @@ from storages.compress import CompressStorageMixin
 from storages.utils import ReadBytesWrapper
 from storages.utils import check_location
 from storages.utils import clean_name
+from storages.utils import get_available_overwrite_name
 from storages.utils import is_seekable
 from storages.utils import lookup_env
 from storages.utils import safe_join
@@ -149,7 +150,9 @@ class S3File(CompressedFileMixin, File):
         if self._file is not None and not self.closed:
             self.seek(0)  # Mirror Django's behavior
         elif mode and mode != self._mode:
-            raise ValueError("Cannot reopen file with a new mode.")
+            if not self.closed:
+                raise ValueError("Cannot change mode with an open file.")
+            self._mode = mode
 
         # Accessing the file will functionally re-open it
         self.file  # noqa: B018
@@ -185,7 +188,7 @@ class S3File(CompressedFileMixin, File):
                 elif "b" not in self._mode:
                     if hasattr(self._file, "readable"):
                         # For versions > Python 3.10 compatibility
-                        # See SpooledTemporaryFile changes in 3.11 (https://docs.python.org/3/library/tempfile.html) # noqa: E501
+                        # See SpooledTemporaryFile changes in 3.11 (https://docs.python.org/3/library/tempfile.html)
                         # Now fully implements the io.BufferedIOBase and io.TextIOBase abstract base classes allowing the file # noqa: E501
                         # to be readable in the mode that it was specified (without accessing the underlying _file object). # noqa: E501
                         # In this case, we need to wrap the file in a TextIOWrapper to ensure that the file is read as a text file. # noqa: E501
@@ -202,6 +205,14 @@ class S3File(CompressedFileMixin, File):
         self._file = value
 
     file = property(_get_file, _set_file)
+
+    @property
+    def fileno(self):
+        if isinstance(self.file, GzipFile):
+            # Web servers send a fileno's data directly, expecting it to match read().
+            # A compressed file does not, so hide its fileno to force read() instead.
+            raise AttributeError("fileno is not available for gzipped files.")
+        return self.file.fileno
 
     def read(self, *args, **kwargs):
         if "r" not in self._mode:
@@ -320,6 +331,7 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         super().__init__(**settings)
 
         check_location(self)
+        self._check_required("bucket_name", "AWS_STORAGE_BUCKET_NAME")
 
         if (self.access_key or self.secret_key) and self.session_profile:
             raise ImproperlyConfigured(
@@ -429,7 +441,7 @@ class S3Storage(CompressStorageMixin, BaseStorage):
                     "image/svg+xml",
                 ),
             ),
-            "url_protocol": setting("AWS_S3_URL_PROTOCOL", "https:"),
+            "url_protocol": setting("AWS_S3_URL_PROTOCOL") or "https:",
             "endpoint_url": setting("AWS_S3_ENDPOINT_URL"),
             "proxies": setting("AWS_S3_PROXIES"),
             "region_name": setting("AWS_S3_REGION_NAME"),
@@ -558,12 +570,13 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         obj = self.bucket.Object(name)
 
         # Workaround file being closed errantly see: https://github.com/boto/s3transfer/issues/80
-        original_close = content.close
+        # Restore close() with `del`: assigning the original back would make `content`
+        # reference itself, which keeps the whole file in memory after the upload.
         content.close = lambda: None
         try:
             obj.upload_fileobj(content, ExtraArgs=params, Config=self.transfer_config)
         finally:
-            content.close = original_close
+            del content.close
         return cleaned_name
 
     def delete(self, name):
@@ -579,12 +592,12 @@ class S3Storage(CompressStorageMixin, BaseStorage):
             raise
 
     def exists(self, name):
-        if self.file_overwrite:
-            return False
-
         name = self._normalize_name(clean_name(name))
+        params = _filter_download_params(self.get_object_parameters(name))
         try:
-            self.connection.meta.client.head_object(Bucket=self.bucket_name, Key=name)
+            self.connection.meta.client.head_object(
+                Bucket=self.bucket_name, Key=name, **params
+            )
             return True
         except ClientError as err:
             if err.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
@@ -664,22 +677,31 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         else:
             return make_naive(entry.last_modified)
 
-    def url(self, name, parameters=None, expire=None, http_method=None):
+    def url(
+        self,
+        name,
+        parameters=None,
+        expire=None,
+        http_method=None,
+        querystring_auth=None,
+    ):
         # Preserve the trailing slash after normalizing the path.
         name = self._normalize_name(clean_name(name))
         params = parameters.copy() if parameters else {}
         if expire is None:
             expire = self.querystring_expire
+        if querystring_auth is None:
+            querystring_auth = self.querystring_auth
 
         if self.custom_domain:
             url = "{}//{}/{}{}".format(
                 self.url_protocol,
                 self.custom_domain,
-                filepath_to_uri(name),
-                "?{}".format(urlencode(params)) if params else "",
+                urllib.parse.quote(name),
+                "?{}".format(urllib.parse.urlencode(params)) if params else "",
             )
 
-            if self.querystring_auth and self.cloudfront_signer:
+            if querystring_auth and self.cloudfront_signer:
                 expiration = datetime.utcnow() + timedelta(seconds=expire)
                 return self.cloudfront_signer.generate_presigned_url(
                     url, date_less_than=expiration
@@ -690,13 +712,20 @@ class S3Storage(CompressStorageMixin, BaseStorage):
         params["Bucket"] = self.bucket.name
         params["Key"] = name
 
-        connection = (
-            self.connection if self.querystring_auth else self.unsigned_connection
-        )
+        connection = self.connection if querystring_auth else self.unsigned_connection
+        # Each method accepts different parameters, e.g. ContentType for PUT
+        client_method = "{}_object".format((http_method or "get").lower())
         url = connection.meta.client.generate_presigned_url(
-            "get_object", Params=params, ExpiresIn=expire, HttpMethod=http_method
+            client_method, Params=params, ExpiresIn=expire
         )
         return url
+
+    def get_available_name(self, name, max_length=None):
+        """Overwrite existing file with the same name."""
+        name = clean_name(name)
+        if self.file_overwrite:
+            return get_available_overwrite_name(name, max_length)
+        return super().get_available_name(name, max_length)
 
 
 class S3StaticStorage(S3Storage):

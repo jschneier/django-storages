@@ -2,6 +2,8 @@
 # Author: Anthony Monthe <anthony.monthe@gmail.com>
 # License: BSD
 
+import datetime as dt
+import os
 import warnings
 from io import BytesIO
 from shutil import copyfileobj
@@ -11,6 +13,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import File
 from django.utils._os import safe_join
 from django.utils.deconstruct import deconstructible
+from django.utils.timezone import make_naive
 from dropbox import Dropbox
 from dropbox.exceptions import ApiError
 from dropbox.files import CommitInfo
@@ -19,6 +22,7 @@ from dropbox.files import UploadSessionCursor
 from dropbox.files import WriteMode
 
 from storages.base import BaseStorage
+from storages.utils import get_available_overwrite_name
 from storages.utils import setting
 
 _DEFAULT_TIMEOUT = 100
@@ -41,14 +45,13 @@ class DropboxFile(File):
     def _get_file(self):
         if self._file is None:
             self._file = SpooledTemporaryFile()
-            # As dropbox==9.3.0, the client returns a tuple
-            # (dropbox.files.FileMetadata, requests.models.Response)
-            file_metadata, response = self._storage.client.files_download(self.name)
+            # Returns a tuple (dropbox.files.FileMetadata, requests.models.Response)
+            _file_metadata, response = self._storage.client.files_download(self.name)
             if response.status_code == 200:
                 with BytesIO(response.content) as file_content:
                     copyfileobj(file_content, self._file)
             else:
-                # JIC the exception isn't catched by the dropbox client
+                # JIC the exception isn't caught by the dropbox client
                 raise DropboxStorageException(
                     "Dropbox server returned a {} response when accessing {}".format(
                         response.status_code, self.name
@@ -73,7 +76,9 @@ class DropboxStorage(BaseStorage):
     CHUNK_SIZE = 4 * 1024 * 1024
 
     def __init__(self, oauth2_access_token=None, **settings):
-        super().__init__(oauth2_access_token=oauth2_access_token, **settings)
+        if oauth2_access_token is not None:
+            settings["oauth2_access_token"] = oauth2_access_token
+        super().__init__(**settings)
 
         if self.oauth2_access_token is None and not all(
             [self.app_key, self.app_secret, self.oauth2_refresh_token]
@@ -117,15 +122,14 @@ class DropboxStorage(BaseStorage):
     def _full_path(self, name):
         if name == "/":
             name = ""
-        return safe_join(self.root_path, name).replace("\\", "/")
+        # On Windows safe_join() adds a drive letter, which Dropbox doesn't accept
+        _drive, path = os.path.splitdrive(safe_join(self.root_path, name))
+        return path.replace("\\", "/")
 
     def delete(self, name):
         self.client.files_delete(self._full_path(name))
 
     def exists(self, name):
-        if self.write_mode == "overwrite":
-            return False
-
         try:
             return bool(self.client.files_get_metadata(self._full_path(name)))
         except ApiError:
@@ -139,7 +143,12 @@ class DropboxStorage(BaseStorage):
             full_path = ""
 
         metadata = self.client.files_list_folder(full_path)
-        for entry in metadata.entries:
+        entries = list(metadata.entries)
+        while metadata.has_more:
+            metadata = self.client.files_list_folder_continue(metadata.cursor)
+            entries.extend(metadata.entries)
+
+        for entry in entries:
             if isinstance(entry, FolderMetadata):
                 directories.append(entry.name)
             else:
@@ -149,6 +158,12 @@ class DropboxStorage(BaseStorage):
     def size(self, name):
         metadata = self.client.files_get_metadata(self._full_path(name))
         return metadata.size
+
+    def get_modified_time(self, name):
+        metadata = self.client.files_get_metadata(self._full_path(name))
+        # Dropbox returns UTC, but without a timezone
+        modified = metadata.server_modified.replace(tzinfo=dt.timezone.utc)
+        return modified if setting("USE_TZ") else make_naive(modified)
 
     def url(self, name):
         try:
@@ -191,6 +206,12 @@ class DropboxStorage(BaseStorage):
                     content.read(self.CHUNK_SIZE), cursor
                 )
                 cursor.offset = content.tell()
+
+    def get_available_name(self, name, max_length=None):
+        """Overwrite existing file with the same name."""
+        if self.write_mode == "overwrite":
+            return get_available_overwrite_name(name, max_length)
+        return super().get_available_name(name, max_length)
 
 
 DropBoxStorage = DropboxStorage

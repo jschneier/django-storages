@@ -2,6 +2,7 @@
 # Aymeric Barantal (mric at chamal.fr) 2011
 #
 import io
+import warnings
 from urllib.parse import urljoin
 
 from django.conf import settings
@@ -26,6 +27,11 @@ class LibCloudStorage(Storage):
     on supported providers"""
 
     def __init__(self, provider_name=None, option=None):
+        warnings.warn(
+            "LibCloudStorage is deprecated and will be removed in a future version. "
+            "Use the S3, Google Cloud or Azure backend instead.",
+            DeprecationWarning,
+        )
         if provider_name is None:
             provider_name = getattr(settings, "DEFAULT_LIBCLOUD_PROVIDER", "default")
 

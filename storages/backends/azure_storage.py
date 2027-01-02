@@ -1,4 +1,5 @@
 import mimetypes
+import warnings
 from datetime import datetime
 from datetime import timedelta
 from tempfile import SpooledTemporaryFile
@@ -19,6 +20,7 @@ from django.utils.deconstruct import deconstructible
 
 from storages.base import BaseStorage
 from storages.utils import clean_name
+from storages.utils import get_available_overwrite_name
 from storages.utils import safe_join
 from storages.utils import setting
 from storages.utils import to_bytes
@@ -33,6 +35,9 @@ class AzureStorageFile(File):
         self._is_dirty = False
         self._file = None
         self._path = storage._get_valid_path(name)
+        if "r" in mode or "a" in mode:
+            # Download now, so a missing file raises on open() and not on read()
+            self._get_file()
 
     def _get_file(self):
         if self._file is not None:
@@ -131,6 +136,23 @@ class AzureStorage(BaseStorage):
             if not self.account_key and "AccountKey" in parsed:
                 self.account_key = parsed["AccountKey"]
 
+        # A connection string usually contains the account key, so they can both be set
+        credentials = [
+            self.connection_string or self.account_key,
+            self.sas_token,
+            self.token_credential,
+        ]
+        if sum(map(bool, credentials)) > 1:
+            warnings.warn(
+                "Set only one of connection_string, account_key, sas_token or "
+                "token_credential. The others are ignored. This will be an error in a "
+                "future version."
+            )
+
+        self._check_required("azure_container", "AZURE_CONTAINER")
+        if not self.connection_string and "account_url" not in self.client_options:
+            self._check_required("account_name", "AZURE_ACCOUNT_NAME")
+
     def get_default_settings(self):
         return {
             "account_name": setting("AZURE_ACCOUNT_NAME"),
@@ -152,11 +174,14 @@ class AzureStorage(BaseStorage):
             "connection_string": setting("AZURE_CONNECTION_STRING"),
             "token_credential": setting("AZURE_TOKEN_CREDENTIAL"),
             "api_version": setting("AZURE_API_VERSION", None),
+            "client_options": setting("AZURE_CLIENT_OPTIONS", {}),
         }
 
     def _get_service_client(self):
         if self.connection_string is not None:
-            return BlobServiceClient.from_connection_string(self.connection_string)
+            return BlobServiceClient.from_connection_string(
+                self.connection_string, **self.client_options
+            )
 
         account_domain = "{}.blob.{}".format(self.account_name, self.endpoint_suffix)
         account_url = "{}://{}".format(self.azure_protocol, account_domain)
@@ -171,9 +196,21 @@ class AzureStorage(BaseStorage):
             credential = self.sas_token
         elif self.token_credential:
             credential = self.token_credential
-        options = {}
+
+        options = self.client_options
         if self.api_version:
+            warnings.warn(
+                "The AZURE_API_VERSION/api_version setting is deprecated "
+                "and will be removed in a future version. Use AZURE_CLIENT_OPTIONS "
+                "to customize any of the BlobServiceClient kwargs.",
+                DeprecationWarning,
+            )
             options["api_version"] = self.api_version
+
+        # Let client_options override the account URL
+        if "account_url" in options:
+            return BlobServiceClient(credential=credential, **options)
+
         return BlobServiceClient(account_url, credential=credential, **options)
 
     @property
@@ -202,10 +239,11 @@ class AzureStorage(BaseStorage):
             self._user_delegation_key is None
             or expiry > self._user_delegation_key_expiry
         ):
-            now = datetime.utcnow()
-            key_expiry_time = now + timedelta(days=7)
+            # Make sure the key is valid as soon as we get it and less than 7 days
+            key_start_time = datetime.utcnow() - timedelta(minutes=5)
+            key_expiry_time = key_start_time + timedelta(days=7, minutes=-10)
             self._user_delegation_key = self.service_client.get_user_delegation_key(
-                key_start_time=now, key_expiry_time=key_expiry_time
+                key_start_time=key_start_time, key_expiry_time=key_expiry_time
             )
             self._user_delegation_key_expiry = key_expiry_time
 
@@ -229,14 +267,24 @@ class AzureStorage(BaseStorage):
         return _get_valid_path(self._normalize_name(clean_name(name)))
 
     def _open(self, name, mode="rb"):
-        return AzureStorageFile(name, mode, self)
+        try:
+            return AzureStorageFile(name, mode, self)
+        except ResourceNotFoundError:
+            raise FileNotFoundError("File does not exist: %s" % name)
+
+    def get_available_name(self, name, max_length=_AZURE_NAME_MAX_LEN):
+        """
+        Returns a filename that's free on the target storage system, and
+        available for new content to be written to.
+        """
+        name = clean_name(name)
+        if self.overwrite_files:
+            return get_available_overwrite_name(name, max_length)
+        return super().get_available_name(name, max_length)
 
     def exists(self, name):
         if not name:
             return True
-
-        if self.overwrite_files:
-            return False
 
         blob_client = self.client.get_blob_client(self._get_valid_path(name))
         return blob_client.exists()
@@ -288,6 +336,10 @@ class AzureStorage(BaseStorage):
         if expire:
             expiry = self._expire_at(expire)
             user_delegation_key = self.get_user_delegation_key(expiry)
+            # Azure's SAS expiration policies need a start time. Use the past in case
+            # our clock is ahead, but not before the start of the key.
+            start = datetime.utcnow() - timedelta(minutes=5)
+            params = {"start": start, **params}
             sas_token = generate_blob_sas(
                 self.account_name,
                 self.azure_container,
@@ -353,25 +405,30 @@ class AzureStorage(BaseStorage):
         # must convert it to settings time_zone
         return properties.last_modified.astimezone(tz)
 
+    def _get_prefix(self, path):
+        prefix = self._normalize_name(clean_name(path)).strip("./")
+        return prefix + "/" if prefix else ""
+
     def list_all(self, path=""):
-        """Return all files for a given path"""
-        if path:
-            path = self._get_valid_path(path)
-        if path and not path.endswith("/"):
-            path += "/"
+        """Return the full names of all files under path, including subfolders."""
         # XXX make generator, add start, end
         return [
             blob.name
             for blob in self.client.list_blobs(
-                name_starts_with=path, timeout=self.timeout
+                name_starts_with=self._get_prefix(path), timeout=self.timeout
             )
         ]
 
     def listdir(self, path=""):
-        """
-        Return all files for a given path.
-        Given that Azure can't return paths it only returns files.
-        Works great for our little adventure.
-        """
-
-        return [], self.list_all(path)
+        """Return the names of the directories and files directly inside path."""
+        prefix = self._get_prefix(path)
+        directories, files = [], []
+        for blob in self.client.walk_blobs(
+            name_starts_with=prefix, timeout=self.timeout
+        ):
+            name = blob.name[len(prefix) :]
+            if name.endswith("/"):
+                directories.append(name[:-1])
+            elif name:
+                files.append(name)
+        return directories, files

@@ -42,7 +42,9 @@ Settings
 
   **Required**
 
-  Format as a url like ``"{scheme}://{user}:{passwd}@{host}:{port}/"``. Supports both FTP and FTPS connections via scheme.
+  Format as a url like ``"{scheme}://{user}:{passwd}@{host}:{port}/{path}"``. Supports both FTP and FTPS connections via scheme.
+
+  To keep uploads and static files apart, give each its own ``location`` with a different ``{path}``. The folders must already exist.
 
 ``allow_overwrite`` or ``FTP_ALLOW_OVERWRITE``
 

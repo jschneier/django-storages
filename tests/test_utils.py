@@ -1,12 +1,14 @@
-import datetime
+import datetime as dt
 import io
 import os.path
 import pathlib
 
 from django.conf import settings
+from django.core.exceptions import SuspiciousFileOperation
 from django.test import TestCase
 
 from storages import utils
+from storages.utils import get_available_overwrite_name as gaon
 
 
 class SettingTest(TestCase):
@@ -91,8 +93,8 @@ class SafeJoinTest(TestCase):
         self.assertEqual(path, "base_url/path/to/somewhere/")
 
     def test_datetime_isoformat(self):
-        dt = datetime.datetime(2017, 5, 19, 14, 45, 37, 123456)
-        path = utils.safe_join("base_url", dt.isoformat())
+        value = dt.datetime(2017, 5, 19, 14, 45, 37, 123456)
+        path = utils.safe_join("base_url", value.isoformat())
         self.assertEqual(path, "base_url/2017-05-19T14:45:37.123456")
 
     def test_join_empty_string(self):
@@ -114,6 +116,34 @@ class SafeJoinTest(TestCase):
     def test_with_base_url_join_nothing(self):
         path = utils.safe_join("base_url")
         self.assertEqual(path, "base_url/")
+
+
+class TestGetAvailableOverwriteName(TestCase):
+    def test_maxlength_is_none(self):
+        name = "superlong/file/with/path.txt"
+        self.assertEqual(gaon(name, None), name)
+
+    def test_maxlength_equals_name(self):
+        name = "parent/child.txt"
+        self.assertEqual(gaon(name, len(name)), name)
+
+    def test_maxlength_is_greater_than_name(self):
+        name = "parent/child.txt"
+        self.assertEqual(gaon(name, len(name) + 1), name)
+
+    def test_maxlength_less_than_name(self):
+        name = "parent/child.txt"
+        self.assertEqual(gaon(name, len(name) - 1), "parent/chil.txt")
+
+    def test_truncates_away_filename_raises(self):
+        name = "parent/child.txt"
+        with self.assertRaises(SuspiciousFileOperation):
+            gaon(name, len(name) - 5)
+
+    def test_suspicious_file(self):
+        name = "superlong/file/with/../path.txt"
+        with self.assertRaises(SuspiciousFileOperation):
+            gaon(name, 50)
 
 
 class TestReadBytesWrapper(TestCase):
@@ -159,7 +189,7 @@ class TestReadBytesWrapper(TestCase):
     # bytes when encoding with utf-8 vs windows-1252 vs utf-16
 
     def test_with_string_file_specified_encoding(self):
-        content = "\u2122\u20AC\u2030"
+        content = "\u2122\u20ac\u2030"
         file = io.StringIO(content)
         file_wrapped = utils.ReadBytesWrapper(file, encoding="utf-16")
 
@@ -167,7 +197,7 @@ class TestReadBytesWrapper(TestCase):
         self.assertEqual(file_wrapped.read(), content.encode("utf-16"))
 
     def test_with_string_file_detect_encoding(self):
-        content = "\u2122\u20AC\u2030"
+        content = "\u2122\u20ac\u2030"
         with open(
             file=os.path.join(
                 os.path.dirname(__file__), "test_files", "windows-1252-encoded.txt"
@@ -184,9 +214,28 @@ class TestReadBytesWrapper(TestCase):
             self.assertEqual(file_wrapped.read(), content.encode("windows-1252"))
 
     def test_with_string_file_fallback_encoding(self):
-        content = "\u2122\u20AC\u2030"
+        content = "\u2122\u20ac\u2030"
         file = io.StringIO(content)
         file_wrapped = utils.ReadBytesWrapper(file)
 
         # test read() returns fallback utf-8 encoding
         self.assertEqual(file_wrapped.read(), content.encode("utf-8"))
+
+    def test_with_non_ascii_string_file_seek_and_tell(self):
+        # Regression test for https://github.com/jschneier/django-storages/issues/1357
+        # Each of these three characters is 1 character but encodes to 2 bytes
+        # in utf-8, so character offsets and byte offsets diverge.
+        content = "\xe9\xe9\xe9"
+        file = io.StringIO(content)
+        file_wrapped = utils.ReadBytesWrapper(file)
+        encoded = content.encode("utf-8")
+
+        self.assertEqual(encoded, file_wrapped.read())
+
+        # boto3/s3transfer use seek(0, SEEK_END) + tell() to measure the
+        # upload size, and seek(0) to rewind before the actual upload.
+        self.assertEqual(len(encoded), file_wrapped.seek(0, io.SEEK_END))
+        self.assertEqual(len(encoded), file_wrapped.tell())
+        self.assertEqual(0, file_wrapped.seek(0))
+        self.assertEqual(0, file_wrapped.tell())
+        self.assertEqual(encoded, file_wrapped.read())

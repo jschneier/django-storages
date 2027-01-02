@@ -4,7 +4,7 @@
 #
 # Modeled on the FTP storage by Rafal Jonca <jonca.rafal@gmail.com>
 
-import datetime
+import datetime as dt
 import getpass
 import io
 import os
@@ -26,6 +26,7 @@ from storages.utils import setting
 class SFTPStorage(ClosingContextManager, BaseStorage):
     def __init__(self, **settings):
         super().__init__(**settings)
+        self._check_required("host", "SFTP_STORAGE_HOST")
         self._ssh = None
         self._sftp = None
 
@@ -76,13 +77,19 @@ class SFTPStorage(ClosingContextManager, BaseStorage):
     def close(self):
         if self._ssh is None:
             return
+        self._sftp = None
         self._ssh.close()
+        self._ssh = None
 
     @property
     def sftp(self):
         """Lazy SFTP connection"""
         if not self._sftp or not self._ssh.get_transport().is_active():
-            self._connect()
+            try:
+                self._connect()
+            except Exception:
+                self.close()
+                raise
         return self._sftp
 
     def _remote_path(self, name):
@@ -108,6 +115,9 @@ class SFTPStorage(ClosingContextManager, BaseStorage):
     def _mkdir(self, path):
         """Create directory, recursing up to create parent dirs if
         necessary."""
+        # Stop at the session's starting directory (empty path).
+        if not path:
+            return
         parent = posixpath.dirname(path)
         if not self._path_exists(parent):
             self._mkdir(parent)
@@ -183,8 +193,8 @@ class SFTPStorage(ClosingContextManager, BaseStorage):
 
     # From Django
     def _datetime_from_timestamp(self, ts):
-        tz = datetime.timezone.utc if setting("USE_TZ") else None
-        return datetime.datetime.fromtimestamp(ts, tz=tz)
+        tz = dt.timezone.utc if setting("USE_TZ") else None
+        return dt.datetime.fromtimestamp(ts, tz=tz)
 
     def get_accessed_time(self, name):
         remote_path = self._remote_path(name)
@@ -227,7 +237,9 @@ class SFTPStorageFile(File):
     def write(self, content):
         if "w" not in self.mode:
             raise AttributeError("File was opened for read-only access.")
-        self.file = io.BytesIO(content)
+        if not self._is_dirty:
+            self.file = io.BytesIO()
+        self.file.write(content)
         self._is_dirty = True
         self._is_read = True
 
@@ -242,4 +254,5 @@ class SFTPStorageFile(File):
     def close(self):
         if self._is_dirty:
             self._storage._save(self.name, self)
+            self._is_dirty = False
         self.file.close()

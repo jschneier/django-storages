@@ -1,3 +1,5 @@
+import datetime as dt
+import ftplib
 import io
 from unittest.mock import patch
 
@@ -5,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import File
 from django.test import TestCase
 from django.test import override_settings
+from django.utils.timezone import make_naive
 
 from storages.backends import ftp
 
@@ -36,6 +39,17 @@ def list_retrlines(cmd, func):
 class FTPTest(TestCase):
     def setUp(self):
         self.storage = ftp.FTPStorage(location=URL)
+
+    @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
+    def test_new_connection_after_error(self, mock_ftp):
+        mock_ftp.return_value.retrbinary.side_effect = ftplib.error_perm
+        mock_ftp.return_value.storbinary.side_effect = ftplib.error_perm
+        with self.assertRaises(ftp.FTPStorageException):
+            self.storage.open("a/b.txt").read()
+        with self.assertRaises(ftp.FTPStorageException):
+            self.storage.save("a/b.txt", File(io.BytesIO(b"foo")))
+        self.storage.exists("a/b.txt")
+        self.assertEqual(mock_ftp.call_count, 3)
 
     def test_init_no_location(self):
         with self.assertRaises(ImproperlyConfigured):
@@ -227,6 +241,18 @@ class FTPTest(TestCase):
         self.assertEqual(len(files), 2)
         self.assertEqual(sorted(files), sorted(["fi", "fi2"]))
 
+    @patch("ftplib.FTP")
+    def test_names_with_spaces(self, mock_ftp):
+        lines = [
+            "drwxr-xr-x 2 ftp domain users 4096 Jul 27 09:46 My Photos",
+            "-rw-r--r-- 1 ftp domain users 1024 Jul 27 2025 annual report.pdf",
+        ]
+        mock_ftp.return_value.retrlines = lambda cmd, func: list(map(func, lines))
+        self.assertEqual(
+            self.storage.listdir("docs"), (["My Photos"], ["annual report.pdf"])
+        )
+        self.assertEqual(self.storage.size("docs/annual report.pdf"), 1024)
+
     @patch("ftplib.FTP", **{"return_value.retrlines.side_effect": IOError()})
     def test_listdir_error(self, mock_ftp):
         with self.assertRaises(ftp.FTPStorageException):
@@ -243,10 +269,12 @@ class FTPTest(TestCase):
             self.storage.exists("foo")
 
     @patch("ftplib.FTP", **{"return_value.nlst.return_value": ["foo", "foo2"]})
-    def test_exists_overwrite(self, mock_ftp):
-        with override_settings(FTP_ALLOW_OVERWRITE=True):
-            storage = ftp.FTPStorage(location=URL)
-            self.assertFalse(storage.exists("foo"))
+    def test_overwrite(self, mock_ftp):
+        storage = ftp.FTPStorage(location=URL, allow_overwrite=True)
+        self.assertTrue(storage.exists("foo"))
+        self.assertEqual(storage.get_available_name("foo"), "foo")
+        storage.delete("foo")
+        mock_ftp.return_value.delete.assert_called_once_with("foo")
 
     @patch(
         "ftplib.FTP",
@@ -258,6 +286,22 @@ class FTPTest(TestCase):
     def test_delete(self, mock_ftp):
         self.storage.delete("foo")
         self.assertTrue(mock_ftp.return_value.delete.called)
+
+    @patch("ftplib.FTP", **{"return_value.sendcmd.return_value": "213 20260101103015"})
+    def test_get_modified_time(self, mock_ftp):
+        modified = dt.datetime(2026, 1, 1, 10, 30, 15, tzinfo=dt.timezone.utc)
+        with self.settings(TIME_ZONE="America/Montreal", USE_TZ=True):
+            self.assertEqual(self.storage.get_modified_time("a/b.txt"), modified)
+        with self.settings(TIME_ZONE="America/Montreal", USE_TZ=False):
+            self.assertEqual(
+                self.storage.get_modified_time("a/b.txt"), make_naive(modified)
+            )
+
+    @patch("ftplib.FTP")
+    def test_get_modified_time_not_supported(self, mock_ftp):
+        mock_ftp.return_value.sendcmd.side_effect = ftplib.error_perm("500 Unknown")
+        with self.assertRaises(NotImplementedError):
+            self.storage.get_modified_time("a/b.txt")
 
     @patch("ftplib.FTP", **{"return_value.retrlines": list_retrlines})
     def test_size(self, mock_ftp):
@@ -303,6 +347,18 @@ class FTPStorageFileTest(TestCase):
         file_.write(b"foo")
         file_.seek(0)
         self.assertEqual(file_.file.read(), b"foo")
+
+    @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
+    def test_multiple_writes(self, mock_ftp):
+        uploaded = []
+        mock_ftp.return_value.storbinary.side_effect = lambda cmd, fp, blocksize: (
+            uploaded.append(fp.read())
+        )
+        file_ = ftp.FTPStorageFile("fi", self.storage, "wb")
+        file_.write(b"foo")
+        file_.write(b"bar")
+        file_.close()
+        self.assertEqual(uploaded, [b"foobar"])
 
     @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
     @patch("storages.backends.ftp.FTPStorage._read", return_value=io.BytesIO(b"foo"))
