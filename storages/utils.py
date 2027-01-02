@@ -75,6 +75,13 @@ def safe_join(base, *paths):
     base_path = base_path.rstrip("/")
     paths = list(paths)
 
+    # With an empty base the joined path below starts at "/", where normpath()
+    # silently drops "..", so "../x" would pass as "x". Check those separately.
+    if not base_path and _climbs_above_root(paths):
+        raise ValueError(
+            "the joined path is located outside of the base path component"
+        )
+
     final_path = base_path + "/"
     for path in paths:
         _final_path = posixpath.normpath(posixpath.join(final_path, path))
@@ -94,6 +101,20 @@ def safe_join(base, *paths):
         )
 
     return final_path.lstrip("/")
+
+
+def _climbs_above_root(paths):
+    """
+    Return True if joining ``paths`` from the bucket root goes above it.
+
+    Joins relative paths, where normpath() keeps a leading "..". An absolute
+    path starts again from the root, as it does in safe_join().
+    """
+    joined = ""
+    for path in paths:
+        joined = posixpath.join(joined, path).lstrip("/")
+        joined = posixpath.normpath(joined) if joined else ""
+    return joined == ".." or joined.startswith("../")
 
 
 def check_location(storage):
