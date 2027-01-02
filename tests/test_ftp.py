@@ -92,6 +92,17 @@ class FTPTest(TestCase):
         with self.assertRaises(ImproperlyConfigured):
             self.storage._decode_location("http://foo.pt")
 
+    def test_decode_location_path(self):
+        for end, path in (
+            ("", ""),
+            ("/", "/"),
+            ("/media", "media"),
+            ("//var/media", "/var/media"),
+        ):
+            with self.subTest(end=end):
+                config = self.storage._decode_location(URL.rstrip("/") + end)
+                self.assertEqual(config["path"], path)
+
     def test_decode_location_urlchars_password(self):
         self.storage._decode_location(geturl(pwd="b#r"))
 
