@@ -19,6 +19,7 @@ from django.utils import timezone
 from django.utils.deconstruct import deconstructible
 
 from storages.base import BaseStorage
+from storages.utils import ReadBytesWrapper
 from storages.utils import clean_name
 from storages.utils import get_available_overwrite_name
 from storages.utils import safe_join
@@ -310,6 +311,9 @@ class AzureStorage(BaseStorage):
             content = content.file
 
         content.seek(0)
+        # Azure only accepts bytes, so encode text. Bytes are passed through unchanged.
+        content = ReadBytesWrapper(content).file
+
         self.client.upload_blob(
             name,
             content,
