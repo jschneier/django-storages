@@ -6,8 +6,7 @@ This backend implements the Django File Storage API for Amazon Web Services's (A
 Installation
 ------------
 
-The backend is based on the boto3 library which must be installed; the minimum required version is 1.4.4 although
-we always recommend the most recent. Either add it to your requirements or use the optional ``s3`` extra e.g::
+The backend is based on the boto3 library, which the ``s3`` extra installs for you::
 
   pip install django-storages[s3]
 
@@ -57,6 +56,12 @@ searches for them:
 #. The environment variables AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY
 #. The environment variables AWS_SESSION_TOKEN and AWS_SECURITY_TOKEN
 #. Use Boto3's default session
+
+On AWS servers that have an IAM role, don't set any of these. Boto3 then finds the credentials itself and refreshes them
+before they expire (see the `Boto3 docs for IAM roles`_).
+
+To use another role, set ``session_profile`` to a profile with a ``role_arn`` (see the `Boto3 docs for assuming a role`_).
+Credentials you get by calling ``assume_role()`` yourself can't be refreshed.
 
 .. note::
    A session token in the environment, which AWS Lambda sets for example, is used even if you provide your own
@@ -277,6 +282,8 @@ Settings
 .. _AWS Signature Version 4: https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
 .. _S3 region list: https://docs.aws.amazon.com/general/latest/gr/s3.html#s3_region
 .. _list of canned ACLs: https://docs.aws.amazon.com/AmazonS3/latest/dev/acl-overview.html#canned-acl
+.. _Boto3 docs for IAM roles: https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html#iam-roles
+.. _Boto3 docs for assuming a role: https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html#assume-role-provider
 .. _Boto3 docs for uploading files: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3.html#S3.Client.put_object
 .. _Boto3 docs for TransferConfig: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/customizations/s3.html#boto3.s3.transfer.TransferConfig
 .. _ManifestStaticFilesStorage: https://docs.djangoproject.com/en/stable/ref/contrib/staticfiles/#manifeststaticfilesstorage
@@ -362,11 +369,15 @@ signed URL for a ``PUT`` request::
 Set ``signature_version`` to ``s3v4`` for this. URLs signed with the older version are rejected if the upload has a
 ``Content-Type`` header, which browsers usually add.
 
+Use ``parameters`` to set options of `put_object`_, such as ``ContentType``. The upload has to send the matching headers.
+
 The URL is for that exact name, so an existing file is replaced even if ``file_overwrite`` is ``False``. The bucket also
 needs a CORS configuration that allows the upload.
 
 Use a storage without ``custom_domain`` for this. With it, ``url()`` returns a link to that domain and ignores
 ``http_method``.
+
+.. _put_object: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/put_object.html
 
 .. _cloudfront-signed-url-header:
 

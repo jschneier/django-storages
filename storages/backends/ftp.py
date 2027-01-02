@@ -29,6 +29,7 @@ from django.utils.deconstruct import deconstructible
 from django.utils.timezone import make_naive
 
 from storages.base import BaseStorage
+from storages.utils import get_available_overwrite_name
 from storages.utils import setting
 
 # Find the size and date, then take the rest as the name, since names can have spaces.
@@ -124,6 +125,11 @@ class FTPStorage(BaseStorage):
         self._connection.quit()
         self._connection = None
 
+    def _drop_connection(self):
+        # After an error we may be in another folder, so connect again next time
+        self._connection.close()
+        self._connection = None
+
     def _mkremdirs(self, path):
         pwd = self._connection.pwd()
         path_splitted = path.split(os.path.sep)
@@ -135,6 +141,7 @@ class FTPStorage(BaseStorage):
                     self._connection.mkd(path_part)
                     self._connection.cwd(path_part)
                 except ftplib.all_errors:
+                    self._drop_connection()
                     raise FTPStorageException("Cannot create directory chain %s" % path)
         self._connection.cwd(pwd)
 
@@ -151,6 +158,7 @@ class FTPStorage(BaseStorage):
             )
             self._connection.cwd(pwd)
         except ftplib.all_errors:
+            self._drop_connection()
             raise FTPStorageException("Error writing file %s" % name)
 
     def _open(self, name, mode="rb"):
@@ -169,6 +177,7 @@ class FTPStorage(BaseStorage):
             memory_file.seek(0)
             return memory_file
         except ftplib.all_errors:
+            self._drop_connection()
             raise FTPStorageException("Error reading file %s" % name)
 
     def _save(self, name, content):
@@ -215,9 +224,6 @@ class FTPStorage(BaseStorage):
             raise FTPStorageException("Error when removing %s" % name)
 
     def exists(self, name):
-        if self.allow_overwrite:
-            return False
-
         self._start_connection()
         try:
             nlst = self._connection.nlst(os.path.dirname(name))
@@ -260,6 +266,11 @@ class FTPStorage(BaseStorage):
         modified = modified.replace(tzinfo=dt.timezone.utc)
         return modified if setting("USE_TZ") else make_naive(modified)
 
+    def get_available_name(self, name, max_length=None):
+        if self.allow_overwrite:
+            return get_available_overwrite_name(name, max_length)
+        return super().get_available_name(name, max_length)
+
     def url(self, name):
         if self.base_url is None:
             raise ValueError("This file is not accessible via a URL.")
@@ -298,13 +309,17 @@ class FTPStorageFile(File):
     def write(self, content):
         if "w" not in self._mode:
             raise AttributeError("File was opened for read-only access.")
-        self.file = io.BytesIO(content)
+        if not self._is_dirty:
+            self.file = io.BytesIO()
+        self.file.write(content)
         self._is_dirty = True
         self._is_read = True
 
     def close(self):
         if self._is_dirty:
             self._storage._start_connection()
+            self.file.seek(0)
             self._storage._put_file(self.name, self)
             self._storage.disconnect()
+            self._is_dirty = False
         self.file.close()

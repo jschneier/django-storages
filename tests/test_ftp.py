@@ -40,6 +40,17 @@ class FTPTest(TestCase):
     def setUp(self):
         self.storage = ftp.FTPStorage(location=URL)
 
+    @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
+    def test_new_connection_after_error(self, mock_ftp):
+        mock_ftp.return_value.retrbinary.side_effect = ftplib.error_perm
+        mock_ftp.return_value.storbinary.side_effect = ftplib.error_perm
+        with self.assertRaises(ftp.FTPStorageException):
+            self.storage.open("a/b.txt").read()
+        with self.assertRaises(ftp.FTPStorageException):
+            self.storage.save("a/b.txt", File(io.BytesIO(b"foo")))
+        self.storage.exists("a/b.txt")
+        self.assertEqual(mock_ftp.call_count, 3)
+
     def test_init_no_location(self):
         with self.assertRaises(ImproperlyConfigured):
             ftp.FTPStorage()
@@ -212,10 +223,12 @@ class FTPTest(TestCase):
             self.storage.exists("foo")
 
     @patch("ftplib.FTP", **{"return_value.nlst.return_value": ["foo", "foo2"]})
-    def test_exists_overwrite(self, mock_ftp):
-        with override_settings(FTP_ALLOW_OVERWRITE=True):
-            storage = ftp.FTPStorage(location=URL)
-            self.assertFalse(storage.exists("foo"))
+    def test_overwrite(self, mock_ftp):
+        storage = ftp.FTPStorage(location=URL, allow_overwrite=True)
+        self.assertTrue(storage.exists("foo"))
+        self.assertEqual(storage.get_available_name("foo"), "foo")
+        storage.delete("foo")
+        mock_ftp.return_value.delete.assert_called_once_with("foo")
 
     @patch(
         "ftplib.FTP",
@@ -288,6 +301,18 @@ class FTPStorageFileTest(TestCase):
         file_.write(b"foo")
         file_.seek(0)
         self.assertEqual(file_.file.read(), b"foo")
+
+    @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
+    def test_multiple_writes(self, mock_ftp):
+        uploaded = []
+        mock_ftp.return_value.storbinary.side_effect = lambda cmd, fp, blocksize: (
+            uploaded.append(fp.read())
+        )
+        file_ = ftp.FTPStorageFile("fi", self.storage, "wb")
+        file_.write(b"foo")
+        file_.write(b"bar")
+        file_.close()
+        self.assertEqual(uploaded, [b"foobar"])
 
     @patch("ftplib.FTP", **{"return_value.pwd.return_value": "foo"})
     @patch("storages.backends.ftp.FTPStorage._read", return_value=io.BytesIO(b"foo"))

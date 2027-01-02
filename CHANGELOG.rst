@@ -8,11 +8,15 @@ General
 -------
 
 - Add support for Django 5.2, 6.0 and 6.1 (`#1520`_, `#1545`_, `#1572`_)
-- Add support for Python 3.13 and 3.14 (`#1545`_)
+- Add support for Python 3.13, 3.14 and 3.15 (`#1545`_, `#1628`_)
+- Add a warning when a required setting is missing: ``bucket_name`` for S3 and Google Cloud, ``azure_container`` or
+  ``account_name`` for Azure, and ``host`` for SFTP (`#1140`_)
 
+.. _#1140: https://github.com/jschneier/django-storages/issues/1140
 .. _#1520: https://github.com/jschneier/django-storages/pull/1520
 .. _#1545: https://github.com/jschneier/django-storages/pull/1545
 .. _#1572: https://github.com/jschneier/django-storages/pull/1572
+.. _#1628: https://github.com/jschneier/django-storages/pull/1628
 
 Azure
 -----
@@ -21,12 +25,14 @@ Azure
   and outside of ``location``. It returns the names of the files and folders directly inside the path again, like the
   other backends. Use ``list_all()`` to get every file. ``collectstatic --clear`` now only clears the top-level
   folder (`#1431`_, `#1542`_, `#1543`_)
-- Fix ``client_options`` being ignored when ``connection_string`` is set
+- Fix ``client_options`` being ignored when ``connection_string`` is set (`#1605`_)
 - Fix opening a missing file raising Azure's ``ResourceNotFoundError`` instead of ``FileNotFoundError``, which made the
   first ``collectstatic`` with a manifest storage fail (`#630`_, `#1358`_)
 - Fix signed URLs with a user delegation key failing when the server's clock is ahead of Azure's (`#1513`_)
 - Fix setting ``account_url`` in ``client_options`` raising an error (`#1539`_)
 - Fix signed URLs being blocked by Azure's SAS expiration policies by setting a start time (`#1529`_, `#1597`_)
+- Add a warning when more than one authentication method is set, e.g. ``account_key`` and ``token_credential`` (`#1479`_)
+- Update the lower bound for ``azure-storage-blob`` to 12.5, older versions did not work (`#1624`_)
 
 .. _#1431: https://github.com/jschneier/django-storages/issues/1431
 .. _#1542: https://github.com/jschneier/django-storages/issues/1542
@@ -37,38 +43,61 @@ Azure
 .. _#1539: https://github.com/jschneier/django-storages/pull/1539
 .. _#1529: https://github.com/jschneier/django-storages/issues/1529
 .. _#1597: https://github.com/jschneier/django-storages/pull/1597
+.. _#1479: https://github.com/jschneier/django-storages/issues/1479
+.. _#1605: https://github.com/jschneier/django-storages/pull/1605
+.. _#1624: https://github.com/jschneier/django-storages/pull/1624
 
 Dropbox
 -------
 
+- Fix ``listdir()`` returning only part of large folders (`#1622`_)
 - Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1233`_)
+- Fix the drive letter being added to file paths on Windows (`#1015`_)
+- Update the lower bound for ``dropbox`` to 12.0.2, older versions no longer work (`#1519`_)
 
+.. _#1015: https://github.com/jschneier/django-storages/pull/1015
 .. _#1233: https://github.com/jschneier/django-storages/issues/1233
+.. _#1519: https://github.com/jschneier/django-storages/issues/1519
+.. _#1622: https://github.com/jschneier/django-storages/pull/1622
 
 FTP
 ---
 
 - Fix ``listdir()`` and ``size()`` failing on names with spaces (`#602`_, `#1577`_)
 - Add ``get_modified_time()``. ``collectstatic`` now skips files that have not changed (`#1559`_)
+- Fix ``delete()`` doing nothing and ``exists()`` always returning ``False`` when ``allow_overwrite`` is ``True`` (`#1616`_)
+- Fix repeated ``write()`` calls on an open file keeping only the last chunk (`#1629`_)
+- Fix files being saved in the wrong folder after a failed read or write (`#1637`_)
 
 .. _#602: https://github.com/jschneier/django-storages/issues/602
 .. _#1559: https://github.com/jschneier/django-storages/pull/1559
 .. _#1577: https://github.com/jschneier/django-storages/pull/1577
+.. _#1616: https://github.com/jschneier/django-storages/pull/1616
+.. _#1629: https://github.com/jschneier/django-storages/pull/1629
+.. _#1637: https://github.com/jschneier/django-storages/pull/1637
 
 Google Cloud
 ------------
 
 - Fix concurrent uploads overwriting each other when ``file_overwrite`` is ``False`` (`#1574`_)
-- Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper``
+- Fix written files being replaced by an empty one, e.g. when writing through ``io.TextIOWrapper`` (`#1603`_)
 - Add ``client_options/GS_CLIENT_OPTIONS`` to configure Google's storage ``Client`` (`#1580`_)
+- Fix ``listdir()`` returning an empty file name for folders created in the Cloud Console (`#1615`_)
+- Fix a regression in 1.14.6 where the backend didn't load with ``google-auth`` older than 2.26 (`#1499`_)
 
+.. _#1499: https://github.com/jschneier/django-storages/issues/1499
 .. _#1574: https://github.com/jschneier/django-storages/pull/1574
 .. _#1580: https://github.com/jschneier/django-storages/pull/1580
+.. _#1603: https://github.com/jschneier/django-storages/pull/1603
+.. _#1615: https://github.com/jschneier/django-storages/pull/1615
 
 Libcloud
 --------
 
-- **Deprecated**: This backend will be removed in a future version, please use the S3, Google Cloud or Azure backend instead
+- **Deprecated**: This backend will be removed in a future version, please use the S3, Google Cloud or Azure backend
+  instead (`#1602`_)
+
+.. _#1602: https://github.com/jschneier/django-storages/pull/1602
 
 S3
 --
@@ -79,6 +108,9 @@ S3
 - Fix gzipped files being corrupted when served with ``FileResponse`` (`#1579`_)
 - Add ``querystring_auth`` to ``url()`` to choose whether a single URL is signed (`#1536`_)
 - Fix ``'``, ``(``, ``)``, ``!`` and ``*`` not being encoded in URLs when ``custom_domain`` is set (`#600`_)
+- Fix ``url()`` rejecting parameters that are valid for the ``http_method``, such as ``ContentType`` for ``PUT``
+  (`#1533`_)
+- Update the lower bound for ``boto3`` to 1.9.89, older versions did not work (`#1626`_)
 
 .. _#600: https://github.com/jschneier/django-storages/issues/600
 .. _#1598: https://github.com/jschneier/django-storages/pull/1598
@@ -86,16 +118,22 @@ S3
 .. _#1475: https://github.com/jschneier/django-storages/pull/1475
 .. _#1579: https://github.com/jschneier/django-storages/pull/1579
 .. _#1536: https://github.com/jschneier/django-storages/pull/1536
+.. _#1533: https://github.com/jschneier/django-storages/pull/1533
+.. _#1626: https://github.com/jschneier/django-storages/pull/1626
 
 SFTP
 ----
 
 - Fix saving raising ``RecursionError`` when ``root_path`` is not set, or is a relative path that does not exist yet
   (`#1583`_)
+- Fix repeated ``write()`` calls on an open file keeping only the last chunk (`#1629`_)
+- Fix reconnecting after a failed connection (`#1638`_)
 - Add ``prefetch`` (``SFTP_STORAGE_PREFETCH``) to let Paramiko read ahead on large downloads.
   It is disabled by default (`#1006`_)
 
 .. _#1583: https://github.com/jschneier/django-storages/pull/1583
+.. _#1629: https://github.com/jschneier/django-storages/pull/1629
+.. _#1638: https://github.com/jschneier/django-storages/pull/1638
 .. _#1006: https://github.com/jschneier/django-storages/issues/1006
 
 

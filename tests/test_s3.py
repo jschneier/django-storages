@@ -726,7 +726,6 @@ class S3StorageTests(TestCase):
             "get_object",
             Params={"Bucket": self.storage.bucket.name, "Key": name},
             ExpiresIn=self.storage.querystring_expire,
-            HttpMethod=None,
         )
 
         custom_expire = 123
@@ -735,17 +734,26 @@ class S3StorageTests(TestCase):
             "get_object",
             Params={"Bucket": self.storage.bucket.name, "Key": name},
             ExpiresIn=custom_expire,
-            HttpMethod=None,
         )
 
         custom_method = "HEAD"
         self.assertEqual(self.storage.url(name, http_method=custom_method), url)
         self.storage.connection.meta.client.generate_presigned_url.assert_called_with(
-            "get_object",
+            "head_object",
             Params={"Bucket": self.storage.bucket.name, "Key": name},
             ExpiresIn=self.storage.querystring_expire,
-            HttpMethod=custom_method,
         )
+
+    def test_url_upload_parameters(self):
+        storage = s3.S3Storage(
+            bucket_name="bucket",
+            access_key="key",
+            secret_key="secret",
+            signature_version="s3v4",
+        )
+        params = {"ContentType": "image/png"}
+        url = storage.url("a.png", parameters=params, http_method="PUT")
+        self.assertIn("X-Amz-SignedHeaders=content-type%3Bhost", url)
 
     def test_url_unsigned(self):
         self.storage.querystring_auth = False
@@ -887,7 +895,8 @@ class S3StorageTests(TestCase):
 
     def test_use_threads_false(self):
         with override_settings(AWS_S3_USE_THREADS=False):
-            storage = s3.S3Storage()
+            with self.assertWarnsMessage(DeprecationWarning, "AWS_S3_USE_THREADS"):
+                storage = s3.S3Storage()
             self.assertFalse(storage.transfer_config.use_threads)
 
     def test_transfer_config(self):

@@ -21,7 +21,6 @@ from storages.utils import to_bytes
 
 try:
     from google import auth
-    from google.auth.credentials import TokenState
     from google.auth.transport import requests
     from google.cloud.exceptions import NotFound
     from google.cloud.exceptions import PreconditionFailed
@@ -114,6 +113,7 @@ class GoogleCloudStorage(BaseStorage):
         super().__init__(**settings)
 
         check_location(self)
+        self._check_required("bucket_name", "GS_BUCKET_NAME")
 
         self._bucket = None
         self._client = None
@@ -290,6 +290,9 @@ class GoogleCloudStorage(BaseStorage):
         dirs = []
 
         for blob in blobs:
+            # Skip the empty object the Cloud Console creates for the folder itself
+            if blob.name == name:
+                continue
             parts = blob.name.split("/")
             files.append(parts[-1])
         for folder_path in prefixes:
@@ -375,7 +378,7 @@ class GoogleCloudStorage(BaseStorage):
         return super().get_available_name(name, max_length)
 
     def _get_iam_sign_blob_params(self):
-        if self.credentials.token_state != TokenState.FRESH:
+        if not self.credentials.valid:
             self.credentials.refresh(requests.Request())
 
         try:

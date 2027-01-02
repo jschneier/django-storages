@@ -3,7 +3,6 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest import mock
 
-import django
 from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import BlobProperties
 from django.core.exceptions import SuspiciousOperation
@@ -112,23 +111,10 @@ class AzureStorageTest(TestCase):
     def test_get_available_invalid(self):
         self.storage.overwrite_files = False
         self.storage._client.exists.return_value = False
-        if django.VERSION[:2] == (3, 0):
-            # Django 2.2.21 added this security fix:
-            # https://docs.djangoproject.com/en/3.2/releases/2.2.21/#cve-2021-31542-potential-directory-traversal-via-uploaded-files
-            # It raises SuspiciousOperation before we get to our ValueError.
-            # The fix wasn't applied to 3.0 (no longer in support), but was applied to
-            # 3.1 & 3.2.
-            self.assertRaises(ValueError, self.storage.get_available_name, "")
-            self.assertRaises(ValueError, self.storage.get_available_name, "/")
-            self.assertRaises(ValueError, self.storage.get_available_name, ".")
-            self.assertRaises(ValueError, self.storage.get_available_name, "///")
-        else:
-            self.assertRaises(SuspiciousOperation, self.storage.get_available_name, "")
-            self.assertRaises(SuspiciousOperation, self.storage.get_available_name, "/")
-            self.assertRaises(SuspiciousOperation, self.storage.get_available_name, ".")
-            self.assertRaises(
-                SuspiciousOperation, self.storage.get_available_name, "///"
-            )
+        self.assertRaises(SuspiciousOperation, self.storage.get_available_name, "")
+        self.assertRaises(SuspiciousOperation, self.storage.get_available_name, "/")
+        self.assertRaises(SuspiciousOperation, self.storage.get_available_name, ".")
+        self.assertRaises(SuspiciousOperation, self.storage.get_available_name, "///")
         self.assertRaises(ValueError, self.storage.get_available_name, "...")
 
     def test_url(self):
@@ -274,6 +260,10 @@ class AzureStorageTest(TestCase):
                 "https://test.blob.core.windows.net", credential=None
             )
 
+    def test_multiple_credentials_warns(self):
+        with self.assertWarnsMessage(UserWarning, "Set only one of"):
+            azure_storage.AzureStorage(account_key="key", token_credential="token")
+
     def test_container_client_params_account_key(self):
         storage = azure_storage.AzureStorage()
         storage.account_name = "foo_name"
@@ -333,7 +323,7 @@ class AzureStorageTest(TestCase):
 
     def test_connection_string_can_have_missing(self):
         storage = azure_storage.AzureStorage(
-            connection_string="AccountKey=abc;Foobar=xyz;"
+            account_name=None, connection_string="AccountKey=abc;Foobar=xyz;"
         )
         self.assertEqual(storage.account_key, "abc")
         self.assertIsNone(storage.account_name)

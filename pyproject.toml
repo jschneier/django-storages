@@ -33,6 +33,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
 ]
 dynamic = [
   "readme",
@@ -44,13 +45,13 @@ dependencies = [
 [project.optional-dependencies]
 azure = [
   "azure-core>=1.13",
-  "azure-storage-blob>=12",
+  "azure-storage-blob>=12.5",
 ]
 boto3 = [
-  "boto3>=1.4.4",
+  "boto3>=1.9.89",
 ]
 dropbox = [
-  "dropbox>=7.2.1",
+  "dropbox>=12.0.2",
 ]
 google = [
   "google-cloud-storage>=1.36.1",
@@ -59,7 +60,7 @@ libcloud = [
   "apache-libcloud",
 ]
 s3 = [
-  "boto3>=1.4.4",
+  "boto3>=1.9.89",
 ]
 sftp = [
   "paramiko>=1.15",

@@ -283,6 +283,13 @@ class GCloudStorageTests(GCloudTestCase):
             "2.txt" in files, """ "2.txt" not in files list "{}".""".format(files)
         )
 
+    def test_listdir_skips_folder_placeholder(self):
+        blobs = mock.MagicMock(prefixes=["some/path/"])
+        blobs.__iter__.return_value = [Blob("some/", None), Blob("some/2.txt", None)]
+        self.storage._bucket = mock.MagicMock()
+        self.storage._bucket.list_blobs.return_value = blobs
+        self.assertEqual(self.storage.listdir("some"), (["path"], ["2.txt"]))
+
     def test_size(self):
         size = 1234
 
@@ -612,6 +619,15 @@ class GCloudStorageTests(GCloudTestCase):
                 access_token=storage.credentials.token,
             )
 
+    @override_settings(GS_IAM_SIGN_BLOB=True, GS_SA_EMAIL="service@gmail.com")
+    def test_iam_sign_blob_only_refreshes_invalid_credentials(self):
+        storage = gcloud.GoogleCloudStorage()
+        storage._bucket = mock.MagicMock()
+        for valid in (True, False):
+            storage.credentials = mock.MagicMock(valid=valid)
+            storage.url(self.filename)
+            self.assertEqual(storage.credentials.refresh.called, not valid)
+
 
 class GoogleCloudGzipClientTests(GCloudTestCase):
     def setUp(self):
@@ -680,11 +696,10 @@ class GoogleCloudGzipClientTests(GCloudTestCase):
         Test reading a gzipped file decompresses content only once.
         """
         name = "test_storage_save.css"
-        file = GoogleCloudFile(name, "rb", self.storage)
         blob = mock.MagicMock()
-        file.blob = blob
         blob.download_to_file = lambda f, checksum=None: f.write(b"No gzip")
         blob.content_encoding = "gzip"
-        f = file._get_file()
 
-        f.read()  # This should not fail
+        with GoogleCloudFile(name, "rb", self.storage) as file:
+            file.blob = blob
+            file.read()  # This should not fail

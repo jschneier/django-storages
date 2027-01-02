@@ -136,6 +136,23 @@ class AzureStorage(BaseStorage):
             if not self.account_key and "AccountKey" in parsed:
                 self.account_key = parsed["AccountKey"]
 
+        # A connection string usually contains the account key, so they can both be set
+        credentials = [
+            self.connection_string or self.account_key,
+            self.sas_token,
+            self.token_credential,
+        ]
+        if sum(map(bool, credentials)) > 1:
+            warnings.warn(
+                "Set only one of connection_string, account_key, sas_token or "
+                "token_credential. The others are ignored. This will be an error in a "
+                "future version."
+            )
+
+        self._check_required("azure_container", "AZURE_CONTAINER")
+        if not self.connection_string and "account_url" not in self.client_options:
+            self._check_required("account_name", "AZURE_ACCOUNT_NAME")
+
     def get_default_settings(self):
         return {
             "account_name": setting("AZURE_ACCOUNT_NAME"),

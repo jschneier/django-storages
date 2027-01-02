@@ -3,6 +3,7 @@
 # License: BSD
 
 import datetime as dt
+import os
 import warnings
 from io import BytesIO
 from shutil import copyfileobj
@@ -44,8 +45,7 @@ class DropboxFile(File):
     def _get_file(self):
         if self._file is None:
             self._file = SpooledTemporaryFile()
-            # As dropbox==9.3.0, the client returns a tuple
-            # (dropbox.files.FileMetadata, requests.models.Response)
+            # Returns a tuple (dropbox.files.FileMetadata, requests.models.Response)
             _file_metadata, response = self._storage.client.files_download(self.name)
             if response.status_code == 200:
                 with BytesIO(response.content) as file_content:
@@ -122,7 +122,9 @@ class DropboxStorage(BaseStorage):
     def _full_path(self, name):
         if name == "/":
             name = ""
-        return safe_join(self.root_path, name).replace("\\", "/")
+        # On Windows safe_join() adds a drive letter, which Dropbox doesn't accept
+        _drive, path = os.path.splitdrive(safe_join(self.root_path, name))
+        return path.replace("\\", "/")
 
     def delete(self, name):
         self.client.files_delete(self._full_path(name))
@@ -141,7 +143,12 @@ class DropboxStorage(BaseStorage):
             full_path = ""
 
         metadata = self.client.files_list_folder(full_path)
-        for entry in metadata.entries:
+        entries = list(metadata.entries)
+        while metadata.has_more:
+            metadata = self.client.files_list_folder_continue(metadata.cursor)
+            entries.extend(metadata.entries)
+
+        for entry in entries:
             if isinstance(entry, FolderMetadata):
                 directories.append(entry.name)
             else:
