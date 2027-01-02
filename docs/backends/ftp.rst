@@ -42,10 +42,14 @@ Settings
 
   **Required**
 
-  Format as a url like ``"{scheme}://{user}:{passwd}@{host}:{port}/{path}"``. Supports both FTP and FTPS connections via scheme.
+  Format as a url like ``"{scheme}://{user}:{passwd}@{host}:{port}{path}"``. Supports both FTP and FTPS connections via scheme.
 
-  The path starts at the folder you are in after logging in. Leave out ``/{path}`` to use that folder itself. ``/`` is the
-  top folder of the server, and ``//var/media`` is a path that starts there.
+  ``{path}`` decides which folder is used:
+
+  - empty: the folder you are in after logging in
+  - ``/media``: ``media`` inside that folder
+  - ``/``: the top folder of the server
+  - ``//var/media``: ``/var/media``, starting from the top folder
 
   To keep uploads and static files apart, give each its own ``location`` with a different ``{path}``. The folders must already exist.
 

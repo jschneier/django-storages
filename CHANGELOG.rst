@@ -68,7 +68,7 @@ FTP
 - Fix ``delete()`` doing nothing and ``exists()`` always returning ``False`` when ``allow_overwrite`` is ``True`` (`#1616`_)
 - Fix repeated ``write()`` calls on an open file keeping only the last chunk (`#1629`_)
 - Fix files being saved in the wrong folder after a failed read or write (`#1637`_)
-- Fix a regression in 1.14.3 where leaving out the path in ``location`` raised an error (`#1433`_)
+- Fix a regression in 1.14.3 where a ``location`` without a path raised an error (`#1433`_)
 
 .. _#602: https://github.com/jschneier/django-storages/issues/602
 .. _#1433: https://github.com/jschneier/django-storages/pull/1433
